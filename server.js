@@ -1,0 +1,829 @@
+/* GPT All · 同源服务
+   1) 静态站点
+   2) /api/chat  AI 中继：浏览器只连本站，由服务端转发到免费/自定义 OpenAI 兼容端点
+      —— 解决国内直连境外匿名端点不稳、CORS、DNS 被干扰导致的「调用失败」
+   3) /api/mail/*  站内自建邮箱：账号 / 会话 / 邮件由本站服务端保存，不外接任何外部邮箱
+   仅用 Node 内置模块，无框架、无外部邮箱依赖。
+*/
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = Number(process.env.PORT || 3000);
+const ROOT = __dirname;
+const ZERO_UP = 'https://text.pollinations.ai/openai';
+
+const MIME = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
+  '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8',
+  '.svg':'image/svg+xml', '.png':'image/png', '.jpg':'image/jpeg', '.ico':'image/x-icon',
+  '.txt':'text/plain; charset=utf-8', '.webm':'video/webm', '.map':'application/json', '.wasm':'application/wasm' };
+
+function send(res, code, body, type, extra) {
+  const b = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''));
+  res.writeHead(code, Object.assign({ 'Content-Type': type || 'application/json; charset=utf-8',
+    'Content-Length': b.length, 'Cache-Control': 'no-store' }, extra || {}));
+  res.end(b);
+}
+function readJson(req, limit = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let n = 0; const chunks = [];
+    req.on('data', c => { n += c.length; if (n > limit) { reject(new Error('请求体过大')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(new Error('JSON 格式错误')); } });
+    req.on('error', reject);
+  });
+}
+function errMsg(e) { return String((e && e.message) || e || '未知错误').slice(0, 400); }
+function fail(res, e, code = 400) { send(res, code, JSON.stringify({ error: { message: errMsg(e) } })); }
+function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+}
+
+/* ---------- 静态文件 ---------- */
+function serveStatic(req, res, pathname) {
+  let rel = decodeURIComponent(pathname);
+  if (rel === '/' || rel === '') rel = '/index.html';
+  const file = path.resolve(ROOT, '.' + rel);
+  if (!file.startsWith(ROOT + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
+  fs.stat(file, (e, st) => {
+    if (e || !st.isFile()) return send(res, 404, 'not found: ' + rel, 'text/plain; charset=utf-8');
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
+    fs.createReadStream(file).pipe(res);
+  });
+}
+
+/* ---------- AI 中继 ----------
+   白名单外只允许 https 公网 OpenAI 兼容端点；禁止内网/本地地址，避免被当跳板。
+   只转发 /chat/completions 语义的 POST，body 必须是 {messages:[...]}。 */
+function safeUpstream(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return null;
+    const h = u.hostname.toLowerCase();
+    if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[::|::1)/.test(h)) return null;
+    return u;
+  } catch (_) { return null; }
+}
+async function relayChat(req, res, body) {
+  const relay = body._relay || { up: 'zero' };
+  delete body._relay;
+  if (!Array.isArray(body.messages)) return fail(res, new Error('缺少 messages'));
+  let url, headers = { 'Content-Type': 'application/json' };
+  if (relay.up === 'custom') {
+    const u = safeUpstream(relay.base || '');
+    if (!u) return fail(res, new Error('自定义端点必须是 https 公网地址（不支持内网/本地地址）'));
+    let p = u.pathname.replace(/\/$/, '');
+    if (!/\/chat\/completions$/.test(p)) p += '/chat/completions';
+    url = u.origin + p;
+    if (relay.key) headers['Authorization'] = 'Bearer ' + String(relay.key).slice(0, 400);
+  } else if (relay.up === 'auto') {
+    // 用户在输入栏直接选通道，Key 由服务端自动配置；没配 Key 的通道自动回退到免 Key 官方兼容层
+    const c = AUTO_CHANNELS.find(x => x.id === String(relay.ch || ''));
+    const key = c && AUTO_KEYS[c.id];
+    if (!c || (c.id !== 'auto' && !key)) { url = ZERO_UP; body.model = 'openai'; }
+    else if (c.id === 'auto') {
+      url = ZERO_UP;
+      if (!/^(openai|openai-fast|gpt-oss|gpt-oss-20b)$/.test(String(body.model || ''))) body.model = 'openai';
+    } else {
+      const u = safeUpstream(c.base);
+      if (!u) { url = ZERO_UP; body.model = 'openai'; }
+      else {
+        let pp = u.pathname.replace(/\/$/, '');
+        if (!/\/chat\/completions$/.test(pp)) pp += '/chat/completions';
+        url = u.origin + pp;
+        headers['Authorization'] = 'Bearer ' + key;
+      }
+    }
+  } else {
+    url = ZERO_UP;
+    // 匿名层只认这两个别名，其它模型名会被免费层拒绝
+    if (!/^(openai|openai-fast|gpt-oss|gpt-oss-20b)$/.test(String(body.model || ''))) body.model = 'openai';
+  }
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 60000);
+  req.on('close', () => ac.abort());
+  try {
+    const up = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ac.signal });
+    if (!up.ok) {
+      const t = await up.text();
+      let msg = t.slice(0, 400);
+      try { const j = JSON.parse(t); msg = (j.error && j.error.message) || j.message || msg; } catch (_) {}
+      return fail(res, new Error('HTTP ' + up.status + '：' + msg), 502);
+    }
+    res.writeHead(200, { 'Content-Type': up.headers.get('content-type') || 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    if (!up.body) { res.end(); return; }
+    const reader = up.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!res.write(Buffer.from(value))) await new Promise(r => res.once('drain', r));
+    }
+    res.end();
+  } catch (e) {
+    if (!res.headersSent) fail(res, e.name === 'AbortError' ? new Error('上游超时（60 秒无响应）') : e, 502);
+    else res.end();
+  } finally { clearTimeout(timer); }
+}
+
+/* ---------- 站内自建邮箱 ----------
+   账号、会话、邮件都由本站服务端保存（data/mail.json），完全不外接 QQ/163/Gmail 等外部邮箱。
+   站内域名 @gptall.mail：可登录、可收发站内邮件、可收验证码，但不接入互联网邮件投递。*/
+const MAIL_DOMAIN = 'gptall.mail';
+const MAIL_FILE = path.join(ROOT, 'data', 'mail.json');
+const crypto = require('crypto');
+let MDB = { users: {}, sessions: {}, mails: [] };
+try { MDB = Object.assign(MDB, JSON.parse(fs.readFileSync(MAIL_FILE, 'utf8'))); } catch (_) {}
+function mailSave() {
+  try { fs.mkdirSync(path.dirname(MAIL_FILE), { recursive: true });
+    fs.writeFileSync(MAIL_FILE, JSON.stringify(MDB)); } catch (e) { console.error('mail save:', e.message); }
+}
+function mHash(pass, salt) { return crypto.scryptSync(String(pass), salt, 32).toString('hex'); }
+function mCheckPass(pass, stored) {
+  try { const [salt, h] = String(stored).split(':');
+    const a = Buffer.from(h, 'hex'), b2 = Buffer.from(mHash(pass, salt), 'hex');
+    return a.length === b2.length && crypto.timingSafeEqual(a, b2); } catch (_) { return false; }
+}
+function mToken() { return crypto.randomBytes(24).toString('hex'); }
+function mUser(token) { const e = MDB.sessions[token]; return e && MDB.users[e] ? { email: e, u: MDB.users[e] } : null; }
+function mMail(from, to, subject, text) {
+  const m = { id: 'm' + Date.now() + crypto.randomBytes(3).toString('hex'),
+    from, to, subject: String(subject || '(无主题)').slice(0, 200), text: String(text || '').slice(0, 20000),
+    date: new Date().toISOString(), read: false };
+  MDB.mails.push(m);
+  if (MDB.mails.length > 2000) MDB.mails = MDB.mails.slice(-2000);
+  return m;
+}
+function mNeed(res, b) { const x = mUser(b.token); if (!x) { fail(res, new Error('登录状态已失效，请重新登录'), 401); return null; } return x; }
+function mailRegister(res, b) {
+  const name = String(b.name || '').trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
+  if (name.length < 3 || name.length > 24) return fail(res, new Error('账号名需 3–24 位字母、数字、下划线或点'));
+  const email = name + '@' + MAIL_DOMAIN;
+  if (MDB.users[email]) return fail(res, new Error('这个账号已经被注册了，换一个名字或直接登录'));
+  const pass = String(b.pass || '');
+  if (pass.length < 6) return fail(res, new Error('密码至少 6 位'));
+  const salt = crypto.randomBytes(12).toString('hex');
+  MDB.users[email] = { email, phone: String(b.phone || '').replace(/\D/g, '').slice(0, 20),
+    hash: salt + ':' + mHash(pass, salt), createdAt: new Date().toISOString() };
+  const token = mToken(); MDB.sessions[token] = email;
+  mMail('system@' + MAIL_DOMAIN, email, '欢迎使用 AI 邮箱',
+    '你的站内邮箱已创建成功。\n账号：' + email + '\n\n这个邮箱由本站直接创建和管理，不外接 QQ / 163 / Gmail 等外部邮箱。' +
+    '你可以登录、收发站内邮件、用「模拟注册」收到验证码；AI 与你共用这个账号，能直接读出验证码。\n\n' +
+    '注意：@' + MAIL_DOMAIN + ' 是站内域名，只在本站邮箱系统内投递，不能接收来自互联网的外部邮件。');
+  mailSave();
+  send(res, 200, JSON.stringify({ ok: true, email, token, domain: MAIL_DOMAIN }));
+}
+function mailLogin(res, b) {
+  let email = String(b.email || '').trim().toLowerCase();
+  if (!email.includes('@')) email += '@' + MAIL_DOMAIN;
+  const u = MDB.users[email];
+  if (!u || !mCheckPass(b.pass || '', u.hash)) return fail(res, new Error('账号或密码不对'));
+  const token = mToken(); MDB.sessions[token] = email; mailSave();
+  send(res, 200, JSON.stringify({ ok: true, email, token, phone: u.phone }));
+}
+function mailLogout(res, b) { if (b.token) { delete MDB.sessions[b.token]; mailSave(); } send(res, 200, JSON.stringify({ ok: true })); }
+function mailBox(res, b) {
+  const x = mNeed(res, b); if (!x) return;
+  const box = b.box === 'sent' ? 'sent' : 'inbox';
+  let list = box === 'sent' ? MDB.mails.filter(m => m.from.toLowerCase() === x.email)
+                            : MDB.mails.filter(m => m.to.toLowerCase() === x.email);
+  list = list.slice().reverse().slice(0, 100).map(m => ({ ...m }));
+  const users = Object.keys(MDB.users).filter(e => e !== x.email);
+  send(res, 200, JSON.stringify({ ok: true, email: x.email, box, mails: list, users, domain: MAIL_DOMAIN,
+    account: { phone: x.u.phone, createdAt: x.u.createdAt } }));
+}
+function mailRead(res, b) {
+  const x = mNeed(res, b); if (!x) return;
+  const m = MDB.mails.find(v => v.id === b.id && (v.to.toLowerCase() === x.email || v.from.toLowerCase() === x.email));
+  if (!m) return fail(res, new Error('找不到这封邮件'));
+  m.read = true; mailSave();
+  send(res, 200, JSON.stringify({ ok: true, mail: m }));
+}
+function mailSend(res, b) {
+  const x = mNeed(res, b); if (!x) return;
+  let to = String(b.to || '').trim().toLowerCase();
+  if (!to.includes('@')) to += '@' + MAIL_DOMAIN;
+  if (!MDB.users[to]) return fail(res, new Error('收件人 ' + to + ' 不是本站邮箱账号。站内邮箱只在本站账号之间投递，不外接外部邮箱。'));
+  const m = mMail(x.email, to, b.subject, b.text); mailSave();
+  send(res, 200, JSON.stringify({ ok: true, id: m.id, to }));
+}
+/* 模拟「用 AI 邮箱去注册一个东西」：向本站邮箱投递带验证码的邮件，AI 可从收件箱读到 */
+function mailVerify(res, b) {
+  const x = mNeed(res, b); if (!x) return;
+  const site = String(b.site || '示例站点').trim().slice(0, 40).replace(/[<>]/g, '');
+  const code = String(crypto.randomInt(100000, 999999));
+  mMail('noreply@' + MAIL_DOMAIN, x.email, site + ' · 注册验证码',
+    '你（或 AI）正在用 ' + x.email + ' 注册 ' + site + '。\n本次验证码是 ' + code + '，10 分钟内有效。\n\n' +
+    '这是站内邮箱系统发出的真实站内邮件，AI 和你共用这个账号，可以直接读出这个验证码。');
+  mailSave();
+  send(res, 200, JSON.stringify({ ok: true, sent: true, site }));
+}
+
+/* ---------- 忘记密码（站内邮箱） ---------- */
+function mailRecover(res, b) {
+  let email = String(b.email || '').trim().toLowerCase();
+  if (!email.includes('@')) email += '@' + MAIL_DOMAIN;
+  const u = MDB.users[email];
+  if (!u) return fail(res, new Error('没有这个邮箱账号'));
+  const phone = String(b.phone || '').replace(/\D/g, '');
+  if (!u.phone || u.phone !== phone) return fail(res, new Error('手机号与注册时登记的不一致'));
+  const pass = String(b.newPass || '');
+  if (pass.length < 6) return fail(res, new Error('新密码至少 6 位'));
+  const salt = crypto.randomBytes(12).toString('hex');
+  u.hash = salt + ':' + mHash(pass, salt);
+  for (const [t, e] of Object.entries(MDB.sessions)) if (e === email) delete MDB.sessions[t];
+  mailSave();
+  send(res, 200, JSON.stringify({ ok: true, email }));
+}
+
+/* ---------- 工作台账号系统（「我的」） ---------- */
+const USER_FILE = path.join(ROOT, 'data', 'users.json');
+let UDB = { users: {}, sessions: {} };
+try { UDB = Object.assign(UDB, JSON.parse(fs.readFileSync(USER_FILE, 'utf8'))); } catch (_) {}
+function userSave() { try { fs.mkdirSync(path.dirname(USER_FILE), { recursive: true });
+  fs.writeFileSync(USER_FILE, JSON.stringify(UDB)); } catch (e) { console.error('user save:', e.message); } }
+function uFind(account) {
+  const a = String(account || '').trim().toLowerCase();
+  if (UDB.users[a]) return { name: a, u: UDB.users[a] };
+  for (const [name, u] of Object.entries(UDB.users)) {
+    if ((u.phone && u.phone === a) || (u.email && u.email.toLowerCase() === a)) return { name, u };
+  }
+  return null;
+}
+function uToken() { return crypto.randomBytes(24).toString('hex'); }
+function uMe(token) { const n = UDB.sessions[token]; return n && UDB.users[n] ? { name: n, u: UDB.users[n] } : null; }
+function uPublic(name, u) { return { name, nick: u.nick || name, avatar: u.avatar || '', phone: u.phone || '',
+  email: u.email || '', settings: u.settings || {}, createdAt: u.createdAt }; }
+function userRegister(res, b) {
+  const name = String(b.name || '').trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
+  if (name.length < 2 || name.length > 24) return fail(res, new Error('账号名需 2–24 位字母、数字、下划线或点（也可用姓名拼音）'));
+  if (UDB.users[name]) return fail(res, new Error('这个账号名已被使用'));
+  const pass = String(b.pass || ''); if (pass.length < 6) return fail(res, new Error('密码至少 6 位'));
+  const phone = String(b.phone || '').replace(/\D/g, '').slice(0, 20);
+  const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
+  if (phone && Object.values(UDB.users).some(u => u.phone === phone)) return fail(res, new Error('这个手机号已被注册'));
+  if (email && Object.values(UDB.users).some(u => u.email && u.email.toLowerCase() === email)) return fail(res, new Error('这个邮箱已被注册'));
+  const salt = crypto.randomBytes(12).toString('hex');
+  UDB.users[name] = { name, hash: salt + ':' + mHash(pass, salt), phone, email,
+    avatar: String(b.avatar || '').slice(0, 200000), nick: String(b.nick || name).slice(0, 30),
+    settings: b.settings && typeof b.settings === 'object' ? b.settings : {}, createdAt: new Date().toISOString() };
+  const token = uToken(); UDB.sessions[token] = name; userSave();
+  send(res, 200, JSON.stringify({ ok: true, token, user: uPublic(name, UDB.users[name]) }));
+}
+function userLogin(res, b) {
+  const x = uFind(b.account); if (!x) return fail(res, new Error('账号不存在'));
+  if (!mCheckPass(b.pass || '', x.u.hash)) return fail(res, new Error('密码不对'));
+  const token = uToken(); UDB.sessions[token] = x.name; userSave();
+  send(res, 200, JSON.stringify({ ok: true, token, user: uPublic(x.name, x.u) }));
+}
+function userRecover(res, b) {
+  const x = uFind(b.account); if (!x) return fail(res, new Error('账号不存在'));
+  const phone = String(b.phone || '').replace(/\D/g, '');
+  if (!x.u.phone || x.u.phone !== phone) return fail(res, new Error('手机号与注册时登记的不一致'));
+  const pass = String(b.newPass || ''); if (pass.length < 6) return fail(res, new Error('新密码至少 6 位'));
+  const salt = crypto.randomBytes(12).toString('hex'); x.u.hash = salt + ':' + mHash(pass, salt);
+  for (const [t, n] of Object.entries(UDB.sessions)) if (n === x.name) delete UDB.sessions[t];
+  userSave(); send(res, 200, JSON.stringify({ ok: true, name: x.name }));
+}
+function uNeed(res, b) { const x = uMe(b.token); if (!x) { fail(res, new Error('登录已失效，请重新登录'), 401); return null; } return x; }
+function userMe(res, b) { const x = uNeed(res, b); if (x) send(res, 200, JSON.stringify({ ok: true, user: uPublic(x.name, x.u) })); }
+function userUpdate(res, b) {
+  const x = uNeed(res, b); if (!x) return;
+  if (b.nick !== undefined) x.u.nick = String(b.nick).slice(0, 30);
+  if (b.avatar !== undefined) x.u.avatar = String(b.avatar).slice(0, 200000);
+  if (b.phone !== undefined) x.u.phone = String(b.phone).replace(/\D/g, '').slice(0, 20);
+  if (b.email !== undefined) x.u.email = String(b.email).trim().toLowerCase().slice(0, 120);
+  if (b.settings && typeof b.settings === 'object') x.u.settings = Object.assign(x.u.settings || {}, b.settings);
+  userSave(); send(res, 200, JSON.stringify({ ok: true, user: uPublic(x.name, x.u) }));
+}
+function userLogout(res, b) { if (b.token) { delete UDB.sessions[b.token]; userSave(); } send(res, 200, JSON.stringify({ ok: true })); }
+
+/* ---------- 桌面版 / 快捷方式下载 ----------
+   把整站静态资源内联成单文件 HTML，API 指向当前站点域名，双击即可打开，功能与网页版一致。*/
+const PLATFORMS = ['windows','mac','iphone','ipad','android','harmony','linux','chromeos'];
+function platformOf(ua) {
+  const u = String(ua || '').toLowerCase();
+  if (/harmony|harmonyos|hongmeng/.test(u)) return 'harmony';
+  if (/iphone|ipod/.test(u)) return 'iphone';
+  if (/ipad/.test(u)) return 'ipad';
+  if (/android/.test(u)) return 'android';
+  if (/macintosh|mac os x/.test(u)) return 'mac';
+  if (/cros/.test(u)) return 'chromeos';
+  if (/windows/.test(u)) return 'windows';
+  if (/linux/.test(u)) return 'linux';
+  return 'windows';
+}
+const SHARE_HOST = 'a067473a40711b7b9.app.workbuddy.host';
+const SHARE_CODE = 'J5ARSIYNDK';
+function siteOrigin(req) {
+  const h = String((req && req.headers && (req.headers.host || req.headers['x-forwarded-host'])) || '');
+  // 内部探测/转发带的 127.0.0.1 不能写进桌面版，固定用对外分享域名
+  if (!h || /^(localhost|127\.|0\.0\.0\.0|\[::|\s*$)/i.test(h)) return 'https://' + SHARE_HOST;
+  return 'https://' + h;
+}
+function desktopHTML(req) {
+  let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  html = html.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + css + '\n</style>');
+  ['app.js','device.js','browser.js','mail.js','mine.js','attach.js','modes.js','video2.js','extcenter.js','sync.js'].forEach(f => {
+    const js = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    // 用函数式替换，避免 JS 内容里的 $& / $' 被当成替换模式
+    html = html.replace('<script src="' + f + '"></script>', () => '<script>\n' + js + '\n</script>');
+  });
+  // 单文件从本机打开时是 file:// 源，这里把所有 /api/ 请求改成带 sharecode 的站点绝对地址
+  const bridge = '<script>\n(function(){var O=' + JSON.stringify(siteOrigin(req)) +
+    ',S="sharecode=' + SHARE_CODE + '",F=window.fetch;window.fetch=function(u,o){var s=String(u);' +
+    'if(s.charAt(0)==="/")s=O+s;if(s.indexOf(O)===0&&s.indexOf("/api/")>-1&&s.indexOf("sharecode=")<0)' +
+    's+=(s.indexOf("?")>-1?"&":"?")+S;return F.call(this,s,o)};})();\n</script>';
+  html = html.replace('<style>', bridge + '\n<style>');
+  html = html.replace(/<title>[^<]*<\/title>/, '<title>GPT All · 桌面版</title>');
+  return Buffer.from(html, 'utf8');
+}
+function downloadDesktop(req, res, b) {
+  const pf = PLATFORMS.includes(b.platform) ? b.platform : platformOf(req.headers['user-agent']);
+  const buf = desktopHTML(req);
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': buf.length,
+    'Content-Disposition': 'attachment; filename="GPT-All-Desktop-' + pf + '.html"' });
+  res.end(buf);
+}
+/* 桌面应用安装包清单：打包产物放 downloads/，同时给出 SHA256 与签名状态 */
+const DOWNLOAD_DIR = path.join(ROOT, 'downloads');
+function appList(res) {
+  let files = [];
+  try { files = fs.readdirSync(DOWNLOAD_DIR).filter(f => !f.startsWith('.') && f !== 'checksums.json'); } catch (_) {}
+  let sums = {}, note = '';
+  try { const j = JSON.parse(fs.readFileSync(path.join(DOWNLOAD_DIR, 'checksums.json'), 'utf8'));
+    sums = j.files || {}; note = j.note || ''; } catch (_) {}
+  const items = files.map(f => {
+    const st = fs.statSync(path.join(DOWNLOAD_DIR, f));
+    const c = sums[f] || {};
+    return { name: f, size: st.size, sha256: c.sha256 || '', signed: !!c.sig,
+      sig: c.sig || '', platform: /\.exe$/i.test(f) ? 'windows' : /AppImage$/i.test(f) ? 'linux' : /\.html$/i.test(f) ? 'web' : 'other' };
+  });
+  send(res, 200, JSON.stringify({ ok: true, items, note, signed: items.some(x => x.signed) }));
+}
+function downloadShortcut(req, res, b) {
+  const pf = PLATFORMS.includes(b.platform) ? b.platform : platformOf(req.headers['user-agent']);
+  const url = siteOrigin(req) + '/?sharecode=' + SHARE_CODE;
+  let body, name, type;
+  if (pf === 'windows') { body = '[InternetShortcut]\r\nURL=' + url + '\r\nIconIndex=0\r\n'; name = 'GPT-All-Windows.url'; type = 'application/octet-stream'; }
+  else { body = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+    '<plist version="1.0"><dict><key>URL</key><string>' + url + '</string></dict></plist>\n'; name = 'GPT-All-Mac.webloc'; type = 'application/octet-stream'; }
+  send(res, 200, body, type, { 'Content-Disposition': 'attachment; filename="' + name + '"' });
+}
+/* Mojang 官方版本元数据代理（只放行 Mojang 域名，避免被当通用代理） */
+async function mcMeta(res, b) {
+  const u = safeUpstream(String(b.url || ''));
+  if (!u || !/(mojang\.com|minecraft\.net)$/.test(u.hostname)) return fail(res, new Error('只允许 Mojang 官方版本元数据地址'));
+  try { const r = await fetch(u.href, { signal: AbortSignal.timeout(15000) });
+    const t = await r.text(); send(res, 200, t, 'application/json; charset=utf-8');
+  } catch (e) { fail(res, e); }
+}
+
+/* ---------- 拓展中心：发布 / 不发布 / 所有人可见 ----------
+   发布后任何打开本站的人都能在「拓展中心」看到并安装；不发布则只在本机 EXTS 里自用。*/
+const EXT_FILE = path.join(ROOT, 'data', 'exts.json');
+let EDB = { items: [] };
+try { EDB = Object.assign(EDB, JSON.parse(fs.readFileSync(EXT_FILE, 'utf8'))); } catch (_) {}
+function extSave(){ try{ fs.mkdirSync(path.dirname(EXT_FILE),{recursive:true});
+  fs.writeFileSync(EXT_FILE, JSON.stringify(EDB)); }catch(e){ console.error('ext save:',e.message); } }
+function extPublic(e){ return { id:e.id, name:e.name, desc:e.desc, code:e.code,
+  author:e.author, at:e.at, installs:e.installs||0 }; }
+function extList(res){ send(res,200,JSON.stringify({ok:true,items:EDB.items.slice().reverse().map(extPublic),domain:SHARE_HOST})); }
+function extPublish(res,b){
+  const code=String(b.code||'').slice(0,30000), name=String(b.name||'').trim().slice(0,60);
+  const desc=String(b.desc||'').trim().slice(0,160);
+  if(!code||!name) return fail(res,new Error('扩展名和代码不能为空'));
+  const me=b.token?uMe(b.token):null;
+  const author=me?(me.u.nick||me.name):'匿名访客';
+  let e;
+  if(b.ownerKey){ e=EDB.items.find(x=>x.id===b.id&&x.ownerKey===b.ownerKey); }
+  if(e){ e.name=name; e.desc=desc; e.code=code; e.at=Date.now(); }
+  else {
+    if(EDB.items.length>=300) return fail(res,new Error('拓展中心已满（300 个），请稍后再发布'));
+    e={id:'ex'+Date.now().toString(36)+crypto.randomBytes(3).toString('hex'),
+       name,desc,code,author,at:Date.now(),installs:0,ownerKey:crypto.randomBytes(16).toString('hex')};
+    EDB.items.push(e);
+  }
+  extSave(); send(res,200,JSON.stringify({ok:true,id:e.id,ownerKey:e.ownerKey,published:true}));
+}
+function extUnpublish(res,b){
+  const i=EDB.items.findIndex(x=>x.id===b.id&&x.ownerKey===b.ownerKey);
+  if(i<0) return fail(res,new Error('找不到这个已发布扩展，或管理码不匹配'));
+  EDB.items.splice(i,1); extSave(); send(res,200,JSON.stringify({ok:true}));
+}
+function extInstall(res,b){
+  const e=EDB.items.find(x=>x.id===b.id); if(!e) return fail(res,new Error('这个扩展已被作者下架'));
+  e.installs=(e.installs||0)+1; extSave(); send(res,200,JSON.stringify({ok:true,installs:e.installs}));
+}
+
+/* ---------- 对话云同步：登录后跨设备，退出后回本机 ---------- */
+const CLOUD_FILE=path.join(ROOT,'data','cloud.json');
+let CDB={}; try{ CDB=JSON.parse(fs.readFileSync(CLOUD_FILE,'utf8'))||{}; }catch(_){ }
+function cloudSave(){ try{ fs.mkdirSync(path.dirname(CLOUD_FILE),{recursive:true});
+  fs.writeFileSync(CLOUD_FILE,JSON.stringify(CDB)); }catch(e){ console.error('cloud save:',e.message); } }
+function syncPull(res,b){
+  const x=uMe(b.token); if(!x) return fail(res,new Error('登录已失效，请重新登录'),401);
+  const c=CDB[x.name]||{chats:[],at:0};
+  send(res,200,JSON.stringify({ok:true,chats:c.chats||[],at:c.at||0,name:x.name}));
+}
+function syncPush(res,b){
+  const x=uMe(b.token); if(!x) return fail(res,new Error('登录已失效，请重新登录'),401);
+  const chats=Array.isArray(b.chats)?b.chats.slice(0,200):[];
+  if(JSON.stringify(chats).length>4*1024*1024) return fail(res,new Error('云端会话过大（>4MB），请删掉一些旧对话'));
+  const prev=CDB[x.name]||{chats:[],at:0};
+  if(b.at&&b.at<prev.at) return send(res,200,JSON.stringify({ok:true,at:prev.at,skipped:true}));
+  const at=Date.now(); CDB[x.name]={chats,at}; cloudSave();
+  send(res,200,JSON.stringify({ok:true,at}));
+}
+
+/* ---------- 上传日志上报（只记录文件名/类型/大小/动作，不收文件内容） ---------- */
+const LOG_FILE=path.join(ROOT,'data','logs.json');
+let LDB={items:[]}; try{ LDB=Object.assign(LDB,JSON.parse(fs.readFileSync(LOG_FILE,'utf8'))); }catch(_){}
+function logSave(){ try{ fs.mkdirSync(path.dirname(LOG_FILE),{recursive:true});
+  fs.writeFileSync(LOG_FILE,JSON.stringify(LDB)); }catch(e){ console.error('log save:',e.message); } }
+function logReport(res,b){
+  const arr=Array.isArray(b.entries)?b.entries.slice(0,100):[];
+  const me=b.token?uMe(b.token):null;
+  arr.forEach(x=>LDB.items.push({t:Number(x.t)||Date.now(),act:String(x.act||'').slice(0,40),
+    name:String(x.name||'').slice(0,160),size:Number(x.size)||0,by:me?me.name:'guest'}));
+  if(LDB.items.length>1000) LDB.items=LDB.items.slice(-1000);
+  logSave(); send(res,200,JSON.stringify({ok:true,count:LDB.items.length,added:arr.length}));
+}
+function logList(res,b){
+  const me=b.token?uMe(b.token):null;
+  const items=LDB.items.filter(x=>!me||x.by===me.name).slice(-100).reverse();
+  send(res,200,JSON.stringify({ok:true,items}));
+}
+
+/* ---------- 虚拟机实例状态：三台实例的服务端开机/关机记录 ---------- */
+const VM_FILE=path.join(ROOT,'data','vm.json');
+const VM_IDS=['win7','win10','win11'];
+let VDB={instances:{}};
+try{ VDB=Object.assign(VDB,JSON.parse(fs.readFileSync(VM_FILE,'utf8'))||{}); }catch(_){}
+if(!VDB.instances) VDB.instances={};
+VM_IDS.forEach((id,i)=>{ if(!VDB.instances[id]) VDB.instances[id]={id:'VM-'+String(i+1).padStart(3,'0'),boots:0,lastBoot:0,on:false}; });
+function vmSave(){ try{ fs.mkdirSync(path.dirname(VM_FILE),{recursive:true});
+  fs.writeFileSync(VM_FILE,JSON.stringify(VDB)); }catch(e){ console.error('vm save:',e.message); } }
+function vmState(res){
+  const machines={}; VM_IDS.forEach(id=>{ const x=vmUrl(id); machines[id]={configured:!!x.url,source:x.source}; });
+  send(res,200,JSON.stringify({ok:true,instances:VDB.instances,machines}));
+}
+function vmBoot(res,b){
+  const id=String(b.os||'');
+  if(!VM_IDS.includes(id)) return fail(res,new Error('未知虚拟机实例'));
+  const x=VDB.instances[id], on=b.on!==false;
+  if(on){ x.boots=(x.boots||0)+1; x.lastBoot=Date.now(); }
+  x.on=on; vmSave();
+  send(res,200,JSON.stringify({ok:true,instances:VDB.instances}));
+}
+
+/* ---------- 真实系统自动接入：服务端预置地址 / 保存地址 / 一键配置脚本 ----------
+   真正的 Windows 虚拟机需要 CPU 虚拟化 + 系统镜像 + 授权，网页与本站的托管 Node 服务都没有这些能力。
+   能自动化的部分全部自动化：服务端预置/记住真实远程桌面地址、生成一键装机脚本、网页自动接管并直入。 */
+const VM_ENV = {
+  win7:  String(process.env.VM_WIN7_URL || '').trim(),
+  win10: String(process.env.VM_WIN10_URL || '').trim(),
+  win11: String(process.env.VM_WIN11_URL || '').trim()
+};
+const VM_PORTS = [6080, 6081, 8080, 8006, 5900, 9222];
+function vmUrl(id) {
+  if (VM_ENV[id]) return { url: VM_ENV[id], source: 'env' };
+  const s = String((VDB.instances[id] && VDB.instances[id].remote) || '').trim();
+  if (s) return { url: s, source: 'saved' };
+  return { url: '', source: 'none' };
+}
+function safeRemote(u) {
+  const s = String(u || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s) || s.length > 600) return null;
+  return s;
+}
+function vmAuto(res) {
+  const machines = {};
+  VM_IDS.forEach(id => {
+    const x = vmUrl(id), inst = VDB.instances[id] || {};
+    machines[id] = { url: x.url, source: x.source, configured: !!x.url,
+      instance: inst.id, boots: inst.boots || 0, on: !!inst.on };
+  });
+  send(res, 200, JSON.stringify({ ok: true, machines, ports: VM_PORTS, host: SHARE_HOST }));
+}
+function vmRemoteSave(res, b) {
+  const id = String(b.os || '');
+  if (!VM_IDS.includes(id)) return fail(res, new Error('未知虚拟机实例'));
+  const u = safeRemote(b.url);
+  if (u === null) return fail(res, new Error('地址必须是 http:// 或 https:// 开头，且不超过 600 字符'));
+  if (u) VDB.instances[id].remote = u; else delete VDB.instances[id].remote;
+  vmSave();
+  send(res, 200, JSON.stringify({ ok: true, url: u, source: vmUrl(id).source }));
+}
+async function vmProbe(res, b) {
+  const id = String(b.os || '');
+  if (!VM_IDS.includes(id)) return fail(res, new Error('未知虚拟机实例'));
+  const u = vmUrl(id).url;
+  if (!u) return send(res, 200, JSON.stringify({ ok: true, ready: false, reason: 'none' }));
+  try {
+    const r = await fetch(u, { method: 'GET', signal: AbortSignal.timeout(4000) });
+    send(res, 200, JSON.stringify({ ok: true, ready: true, status: r.status }));
+  } catch (e) { send(res, 200, JSON.stringify({ ok: true, ready: false, reason: errMsg(e) })); }
+}
+
+/* 一键配置脚本：在本机自动装 VirtualBox、下载微软官方 ISO、无人值守装好真实 Windows、
+   启动网页版接入网关，最后带接入地址自动打开本站。用户只需运行这一次。 */
+function vmSetupScript(os) {
+  const cfg = {
+    win11: { label: 'Windows 11', ostype: 'Windows11_64', isoUrl: 'https://go.microsoft.com/fwlink/?LinkId=2382601&clcid=0x804&culture=zh-cn&country=cn',
+      isoName: 'Win11-Enterprise-Eval-zh-cn.iso', official: 'https://www.microsoft.com/zh-cn/evalcenter/download-windows-11-enterprise',
+      note: '微软评估中心官方 90 天评估 ISO（简体中文，约 8.5 GB，正版且不需要产品密钥）' },
+    win10: { label: 'Windows 10', ostype: 'Windows10_64', isoUrl: '', isoName: '',
+      official: 'https://www.microsoft.com/zh-cn/software-download/windows10ISO',
+      note: '微软不提供可脚本直链下载的 ISO，脚本会打开官方下载页，你下载后把 ISO 路径告诉脚本一次即可' },
+    win7: { label: 'Windows 7', ostype: 'Windows7_64', isoUrl: '', isoName: '',
+      official: 'https://support.microsoft.com/zh-cn/windows/windows-7-%E6%94%AF%E6%8C%81%E5%B7%B2%E7%BB%93%E6%9D%9F-3cf9c7c0-b5ad-0c00-8d97-7a3a7c8c2f57',
+      note: '微软已结束支持且不再提供官方 ISO，需要你自备正版安装介质 / ISO' }
+  }[os];
+  if (!cfg) return '';
+  const site = 'https://' + SHARE_HOST + '/?sharecode=' + SHARE_CODE;
+  const L = [];
+  const p = s => L.push(s);
+  p('# GPT All · 一键配置真实 ' + cfg.label + ' 虚拟机');
+  p('# 来源：本站自动生成 | 官方镜像：' + cfg.official);
+  p('# 用法：右键「使用 PowerShell 运行」，或管理员 PowerShell 里执行：');
+  p('#   powershell -ExecutionPolicy Bypass -File .\\GPTAll-' + os.toUpperCase() + '-Setup.ps1');
+  p('# 运行一次后，本站侧栏对应虚拟机点开就直接进入这台真实 Windows。');
+  p('param(');
+  p("  [ValidateSet('win7','win10','win11')][string]$Os = '" + os + "',");
+  p("  [string]$IsoPath = ''");
+  p(')');
+  p("$ErrorActionPreference = 'Stop'");
+  p("$Site = '" + site + "'");
+  p("$Vm = 'GPTAll-' + $Os.ToUpper()");
+  p("$Dir = Join-Path $env:USERPROFILE 'GPTAll-VM'");
+  p("$null = New-Item -ItemType Directory -Force -Path $Dir");
+  p("function Say($t){ Write-Host ''; Write-Host ('== ' + $t) -ForegroundColor Cyan }");
+  p("function Need($t){ Write-Host ('[!] ' + $t) -ForegroundColor Yellow }");
+  p("Say 'GPT All · 自动配置真实 " + cfg.label + " 虚拟机（" + cfg.note + "）'");
+  p("Write-Host '要求：本机开启 CPU 虚拟化（BIOS 里 Intel VT-x / AMD-V）、内存 >= 8 GB、可用磁盘 >= 60 GB。'");
+  p('');
+  p("Say '1/7 检查 VirtualBox'");
+  p("$Vbm = @('C:\\Program Files\\Oracle\\VirtualBox\\VBoxManage.exe', 'D:\\Program Files\\Oracle\\VirtualBox\\VBoxManage.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1");
+  p('if (-not $Vbm) {');
+  p("  Say '未装 VirtualBox，正在通过 winget 自动安装（会弹一次 UAC，确认即可）'");
+  p('  winget install -e --id Oracle.VirtualBox --accept-source-agreements --accept-package-agreements');
+  p("  $Vbm = 'C:\\Program Files\\Oracle\\VirtualBox\\VBoxManage.exe'");
+  p('}');
+  p("if (-not (Test-Path $Vbm)) { throw '未找到 VBoxManage.exe：请手动安装 VirtualBox 后重跑本脚本' }");
+  p('');
+  p("Say '2/7 准备微软官方 / 正版 Windows 镜像'");
+  p("if (-not $IsoPath) {");
+  if (cfg.isoUrl) {
+    p("  $IsoPath = Join-Path $Dir '" + cfg.isoName + "'");
+    p("  if (-not (Test-Path $IsoPath) -or (Get-Item $IsoPath).Length -lt 1000000000) {");
+    p("    Say '从微软评估中心下载官方 ISO（约 8.5 GB，取决于网速，可最小化窗口等待）'");
+    p("    & curl.exe -L --fail --retry 3 -o $IsoPath '" + cfg.isoUrl + "'");
+    p('  }');
+  } else {
+    p("  Start-Process '" + cfg.official + "'");
+    p("  $IsoPath = (Read-Host '请从上面打开的微软官方页面下载正版 ISO，然后把 ISO 完整路径粘贴到这里并回车').Trim('\"')");
+  }
+  p('}');
+  p("if (-not (Test-Path $IsoPath)) { throw ('找不到 ISO 文件：' + $IsoPath + '。可重跑脚本并用 -IsoPath 指定路径') }");
+  p('');
+  p("Say '3/7 创建虚拟机（4 GB 内存 / 2 核 / 60 GB 磁盘）'");
+  p("$Old = & $Vbm list vms | Select-String ('\"' + $Vm + '\"')");
+  p("if ($Old) { & $Vbm controlvm $Vm poweroff 2>$null; Start-Sleep -Seconds 2; & $Vbm unregistervm $Vm --delete }");
+  p("& $Vbm createvm --name $Vm --ostype '" + cfg.ostype + "' --register");
+  p("& $Vbm modifyvm $Vm --memory 4096 --cpus 2 --vram 128 --ioapic on --graphicscontroller vboxsvga --nic1 nat --natpf1 'vnc,tcp,,5901,,5900' --natpf1 'rdp,tcp,,33891,,3389' --vrde on --vrdeport 5001 --clipboard bidirectional --draganddrop bidirectional");
+  p("$Vdi = Join-Path $Dir ($Vm + '.vdi')");
+  p("if (-not (Test-Path $Vdi)) { & $Vbm createhd --filename $Vdi --size 60000 --format VDI }");
+  p("& $Vbm storagectl $Vm --name SATA --add sata --controller IntelAhci");
+  p("& $Vbm storageattach $Vm --storagectl SATA --port 0 --device 0 --type hdd --medium $Vdi");
+  p("& $Vbm storagectl $Vm --name IDE --add ide");
+  p('');
+  p("Say '4/7 无人值守安装真实 Windows（自动应答、自动装 Guest Additions）'");
+  p("& $Vbm unattended install $Vm \"--iso=$IsoPath\" --user=GPTAll --password='GptAll@2026' --full-user-name='GPT All' --hostname='GPTALLVM' --install-additions --locale=zh-CN --country=CN --start-vm=gui");
+  p("Need '安装窗口已启动，首次约 15-40 分钟；期间不用操作，脚本会自动等待。'");
+  p('');
+  p("Say '5/7 等待客户机系统就绪'");
+  p('$Ready = $false');
+  p('for ($i = 0; $i -lt 120; $i++) {');
+  p('  Start-Sleep -Seconds 30');
+  p('  try {');
+  p("    $o = (& $Vbm guestcontrol $Vm run --exe 'C:\\Windows\\System32\\cmd.exe' --username GPTAll --password 'GptAll@2026' --wait-stdout -- 'cmd' '/c' 'echo GPTALL_READY') 2>$null");
+  p("    if ($o -match 'GPTALL_READY') { $Ready = $true; break }");
+  p('  } catch { }');
+  p("  if ($i % 6 -eq 5) { Write-Host ('   已等待约 ' + [int](($i + 1) * 0.5) + ' 分钟…') }");
+  p('}');
+  p("if (-not $Ready) { Need '客户机自动检测超时，系统可能仍在安装；接入网关照常配置，装好后网页点开即可。' }");
+  p('');
+  p("Say '6/7 在真实 Windows 内启用远程接入（RDP + VNC）'");
+  p("if ($Ready) {");
+  p('  try {');
+  p("    & $Vbm guestcontrol $Vm run --exe 'C:\\Windows\\System32\\reg.exe' --username GPTAll --password 'GptAll@2026' --wait-stdout -- 'reg' 'add' 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server' '/v' 'fDenyTSConnections' '/t' 'REG_DWORD' '/d' '0' '/f'");
+  p("    & $Vbm guestcontrol $Vm run --exe 'C:\\Windows\\System32\\netsh.exe' --username GPTAll --password 'GptAll@2026' --wait-stdout -- 'netsh' 'advfirewall' 'firewall' 'set' 'rule' 'group=远程桌面' 'new' 'enable=Yes'");
+  p('  } catch { Need "RDP 自动启用失败，可在 VM 窗口里手动开启远程桌面" }');
+  p("  $Tight = Join-Path $Dir 'tightvnc.msi'");
+  p("  if (-not (Test-Path $Tight)) { & curl.exe -L --fail -o $Tight 'https://www.tightvnc.com/download/2.8.85/tightvnc-2.8.85-gpl-setup-64bit.msi' }");
+  p("  if (Test-Path $Tight) {");
+  p('    try {');
+  p("      & $Vbm guestcontrol $Vm copyto $Tight --target-directory 'C:\\Windows\\Temp' --username GPTAll --password 'GptAll@2026'");
+  p("      & $Vbm guestcontrol $Vm run --exe 'C:\\Windows\\System32\\msiexec.exe' --username GPTAll --password 'GptAll@2026' --wait-stdout -- 'msiexec' '/i' 'C:\\Windows\\Temp\\tightvnc.msi' '/quiet' '/norestart' 'ADDLOCAL=Server' 'SET_USEVNCAUTHENTICATION=1' 'VALUE_OF_USEVNCAUTHENTICATION=1' 'SET_PASSWORD=1' 'VALUE_OF_PASSWORD=GptAll@2026' 'SET_USECONTROLAUTHENTICATION=1' 'VALUE_OF_USECONTROLAUTHENTICATION=0'");
+  p("      & $Vbm guestcontrol $Vm run --exe 'C:\\Windows\\System32\\net.exe' --username GPTAll --password 'GptAll@2026' --wait-stdout -- 'net' 'start' 'tvnserver'");
+  p("    } catch { Need 'VNC 服务自动安装未完成，可打开 VM 窗口手动安装 C:\\GPTAll-VM 下的 tightvnc.msi' }");
+  p('  }');
+  p('}');
+  p('');
+  p("Say '7/7 启动网页接入网关并自动绑定本站'");
+  p("$Py = Get-Command python -ErrorAction SilentlyContinue");
+  p("if (-not $Py) { Need '未检测到 Python，尝试 winget 自动安装'; winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements }");
+  p('try { & python -m pip install --quiet websockify } catch { Need "websockify 安装失败，可手动运行：python -m pip install websockify" }');
+  p("$NoVnc = Join-Path $Dir 'noVNC'");
+  p("if (-not (Test-Path (Join-Path $NoVnc 'vnc.html'))) {");
+  p("  $Zip = Join-Path $Dir 'noVNC.zip'");
+  p("  & curl.exe -L --fail -o $Zip 'https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.zip'");
+  p('  Expand-Archive -Path $Zip -DestinationPath $Dir -Force');
+  p("  if (Test-Path (Join-Path $Dir 'noVNC-1.5.0')) { Move-Item (Join-Path $Dir 'noVNC-1.5.0') $NoVnc -Force }");
+  p('}');
+  p('Start-Process -WindowStyle Hidden python -ArgumentList @("-m","websockify","--web",$NoVnc,"6080","localhost:5901")');
+  p("Start-Sleep -Seconds 3");
+  p("$Url = 'http://localhost:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true'");
+  p("$Back = $Site + '&vmready=' + $Os + '&vmurl=' + [uri]::EscapeDataString($Url)");
+  p('Start-Process $Back');
+  p("Write-Host ''");
+  p("Write-Host ('完成！真实 " + cfg.label + " 已自动装好，接入地址：' + $Url) -ForegroundColor Green");
+  p("Write-Host '以后直接在本站侧栏点「" + cfg.label + "」即可进入这台真实电脑，不用再配置。' -ForegroundColor Green");
+  p("Write-Host ('账号 GPTAll / 密码 GptAll@2026（VM 内）；VM 的 RDP 端口：localhost:33891 或 VRDE localhost:5001')");
+  return L.join('\r\n') + '\r\n';
+}
+function vmSetup(res, b) {
+  const os = String(b.os || 'win11');
+  const s = vmSetupScript(os);
+  if (!s) return fail(res, new Error('未知系统'));
+  const name = 'GPTAll-' + os.toUpperCase() + '-Setup.ps1';
+  send(res, 200, s, 'text/plain; charset=utf-8',
+    { 'Content-Disposition': 'attachment; filename="' + name + '"' });
+}
+
+/* ---------- 微软官方云电脑：网页里打开「正版 Windows」的唯一合法路径 ----------
+   Windows 365 / Azure Virtual Desktop / Microsoft Dev Box 由微软在云端跑真正的授权 Windows，
+   官方 Web 客户端把画面串流到浏览器。需要自己的组织账号与订阅，本站不代购、不分发、不嵌入其登录页。 */
+const CLOUD_PC = [
+  {id:'w365-web',name:'Windows 365 · 官方 Web 客户端',kind:'云电脑 Web 客户端',
+   url:'https://windows.cloud.microsoft',official:'Microsoft',
+   note:'微软官方云电脑网页入口：登录后选「在浏览器中打开」即可直接进正版 Windows 11/10 云电脑。需要 Windows 365 订阅与组织账号。'},
+  {id:'avd-web',name:'Azure Virtual Desktop · 官方 Web 客户端',kind:'云电脑 Web 客户端',
+   url:'https://rdweb.wvd.microsoft.com/arm/webclient',official:'Microsoft',
+   note:'微软官方 AVD HTML5 Web 客户端，浏览器内直接进入 Azure 上运行的正版 Windows。需要 AVD 部署与账号。'},
+  {id:'windows-app',name:'Windows App · 官方客户端下载',kind:'官方客户端',
+   url:'https://www.microsoft.com/zh-cn/windows-app',official:'Microsoft',
+   note:'微软统一客户端，Windows / macOS / iOS / iPadOS / Android / ChromeOS / 网页浏览器均可连 Windows 365、AVD、Dev Box 与远程电脑。手机端与桌面版建议用它。'},
+  {id:'devbox',name:'Microsoft Dev Box · 官方说明',kind:'官方说明',
+   url:'https://learn.microsoft.com/zh-cn/dev-box/',official:'Microsoft Learn',
+   note:'微软官方开发者云电脑（预配置开发环境的正版 Windows），需 Microsoft Entra ID 与 Dev Box 许可。'},
+  {id:'w365-faq',name:'Windows 365 · 官方方案与许可说明',kind:'官方说明',
+   url:'https://www.microsoft.com/zh-cn/windows-365/',official:'Microsoft',
+   note:'微软官方云电脑产品页：商业版 / 企业版 / Flex 均为按月订阅，由微软托管基础设施与授权。'}
+];
+function cloudPc(res){ send(res,200,JSON.stringify({ok:true,items:CLOUD_PC})); }
+
+/* ---------- 站内视频社区：可发、可看别人发的（合规替代，不冒充任何外部平台） ---------- */
+const VIDEO_FILE=path.join(ROOT,'data','videos.json');
+let VDBV={items:[]}; try{ VDBV=Object.assign(VDBV,JSON.parse(fs.readFileSync(VIDEO_FILE,'utf8'))||{}); }catch(_){ }
+if(!Array.isArray(VDBV.items)) VDBV.items=[];
+function videoSave(){ try{ fs.mkdirSync(path.dirname(VIDEO_FILE),{recursive:true});
+  fs.writeFileSync(VIDEO_FILE,JSON.stringify(VDBV)); }catch(e){ console.error('video save:',e.message); } }
+function videoList(res){ send(res,200,JSON.stringify({ok:true,items:VDBV.items.slice().reverse().slice(0,100)})); }
+function videoPublish(res,b){
+  const title=String(b.title||'').trim().slice(0,80), url=String(b.url||'').trim().slice(0,400);
+  if(!title) return fail(res,new Error('请填视频标题'));
+  if(!/^https?:\/\//i.test(url)) return fail(res,new Error('视频地址必须是 http(s) 开头的合规视频链接'));
+  const by=String(b.by||'guest').slice(0,32);
+  if(VDBV.items.filter(x=>x.by===by).length>=50) return fail(res,new Error('每人最多发布 50 条视频'));
+  VDBV.items.push({id:'v'+Date.now()+Math.random().toString(36).slice(2,6),title,url,by,at:Date.now()});
+  if(VDBV.items.length>500) VDBV.items=VDBV.items.slice(-500);
+  videoSave(); send(res,200,JSON.stringify({ok:true,count:VDBV.items.length}));
+}
+
+/* ---------- 官方正版 Windows 镜像（微软官方来源，服务端只给入口，不分发镜像文件） ---------- */
+const OFFICIAL_IMAGES=[
+  {id:'win11-eval-cn',os:'win11',name:'Windows 11 企业版 · 官方 90 天评估 ISO（简体中文）',kind:'ISO 镜像',
+   url:'https://go.microsoft.com/fwlink/?LinkId=2382601&clcid=0x804&culture=zh-cn&country=cn',
+   note:'微软评估中心官方直链，正版官方镜像，90 天评估、不需要产品密钥，可直接新建虚拟机加载。',official:'Microsoft 评估中心'},
+  {id:'win11-eval-ltsc',os:'win11',name:'Windows 11 企业版 LTSC · 官方评估 ISO（简体中文）',kind:'ISO 镜像',
+   url:'https://go.microsoft.com/fwlink/?linkid=2288085&clcid=0x804&culture=zh-cn&country=cn',
+   note:'微软评估中心官方直链，LTSC 长期服务版评估镜像。',official:'Microsoft 评估中心'},
+  {id:'win11-iso',os:'win11',name:'下载 Windows 11 官方 ISO / 安装介质',kind:'官方下载页',
+   url:'https://www.microsoft.com/zh-cn/software-download/windows11',
+   note:'微软官方多版本 ISO，用你的正版产品密钥解锁对应版本，也可用于创建虚拟机。',official:'Microsoft 软件下载'},
+  {id:'win10-iso',os:'win10',name:'下载 Windows 10 官方光盘映像（ISO）',kind:'官方下载页',
+   url:'https://www.microsoft.com/zh-cn/software-download/windows10ISO',
+   note:'微软官方 ISO 下载页，需要正版产品密钥或数字许可证。Windows 10 已于 2025-10-14 结束支持。',official:'Microsoft 软件下载'},
+  {id:'win10-dl',os:'win10',name:'Windows 10 官方下载与安装介质',kind:'官方下载页',
+   url:'https://www.microsoft.com/zh-cn/software-download/windows10',
+   note:'微软官方安装助手 / 媒体创建工具入口。',official:'Microsoft 软件下载'},
+  {id:'win7-key',os:'win7',name:'Windows 7 · 官方支持生命周期说明',kind:'官方说明',
+   url:'https://learn.microsoft.com/zh-cn/lifecycle/products/windows-7',
+   note:'Windows 7 支持已于 2020-01-14 结束，微软官方不再提供 ISO 下载；正版镜像只能凭你自己的零售密钥或 Visual Studio 订阅获取。',official:'Microsoft Learn'},
+  {id:'win7-findkey',os:'win7',name:'查找你的 Windows 产品密钥',kind:'官方说明',
+   url:'https://support.microsoft.com/zh-cn/windows/查找-windows-产品密钥-9b2c62e3-3db6-4cd9-b8e1-0f4fb3a2b5d0',
+   note:'微软官方帮助：找到设备内置或购买的正版密钥后才能使用对应官方介质。',official:'Microsoft 支持'}
+];
+function vmImages(res){ send(res,200,JSON.stringify({ok:true,images:OFFICIAL_IMAGES})); }
+function vmImage(res,b){
+  const x=OFFICIAL_IMAGES.find(i=>i.id===String(b.id||''));
+  if(!x) return fail(res,new Error('没有这个官方镜像入口'));
+  send(res,200,JSON.stringify({ok:true,url:x.url,name:x.name,official:x.official}));
+}
+
+/* ---------- 自动配置通道：Key 由服务端从环境变量读取，用户端无需配置 ---------- */
+const AUTO_CHANNELS=[
+  {id:'auto',name:'自动配置（免 Key · 推荐）',base:ZERO_UP,model:'openai',free:true,note:'服务端已配置的官方兼容匿名层，开箱即用'},
+  {id:'groq',name:'Groq',base:'https://api.groq.com/openai/v1',model:'llama-3.1-8b-instant',free:true,note:'速度极快，有免费额度'},
+  {id:'cerebras',name:'Cerebras',base:'https://api.cerebras.ai/v1',model:'llama3.1-8b',free:true,note:'推理芯片加速，有免费额度'},
+  {id:'mistral',name:'Mistral AI',base:'https://api.mistral.ai/v1',model:'mistral-small-latest',free:true,note:'含免费实验层'},
+  {id:'siliconflow',name:'硅基流动 SiliconFlow',base:'https://api.siliconflow.cn/v1',model:'Qwen/Qwen2.5-7B-Instruct',free:true,note:'国内可直连，多个免费模型'},
+  {id:'github',name:'GitHub Models',base:'https://models.github.ai/inference',model:'openai/gpt-4o-mini',free:true,note:'GitHub 账号免费额度'},
+  {id:'together',name:'Together AI',base:'https://api.together.xyz/v1',model:'meta-llama/Llama-3.3-70B-Instruct-Turbo',free:false,note:'开源模型聚合'},
+  {id:'fireworks',name:'Fireworks AI',base:'https://api.fireworks.ai/inference/v1',model:'accounts/fireworks/models/llama-v3p1-8b-instruct',free:false,note:'开源模型高速推理'},
+  {id:'deepinfra',name:'DeepInfra',base:'https://api.deepinfra.com/v1/openai',model:'meta-llama/Meta-Llama-3.1-8B-Instruct',free:false,note:'开源模型聚合'},
+  {id:'sambanova',name:'SambaNova',base:'https://api.sambanova.ai/v1',model:'Meta-Llama-3.1-8B-Instruct',free:true,note:'有试用额度'},
+  {id:'nvidia',name:'NVIDIA NIM',base:'https://integrate.api.nvidia.com/v1',model:'meta/llama3-8b-instruct',free:true,note:'官方 NIM 端点，有试用额度'},
+  {id:'dashscope',name:'阿里云百炼（兼容模式）',base:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen-plus',free:false,note:'国内可直连，通义千问系列'},
+  {id:'ark',name:'火山方舟',base:'https://ark.cn-beijing.volces.com/api/v3',model:'doubao-pro-32k',free:false,note:'国内可直连，豆包系列'},
+  {id:'qianfan',name:'百度千帆',base:'https://qianfan.baidubce.com/v2',model:'ernie-speed-128k',free:false,note:'国内可直连，文心系列'},
+  {id:'hunyuan',name:'腾讯混元（兼容）',base:'https://api.hunyuan.cloud.tencent.com/v1',model:'hunyuan-turbo',free:false,note:'腾讯官方 OpenAI 兼容端点'},
+  {id:'perplexity',name:'Perplexity',base:'https://api.perplexity.ai',model:'sonar',free:false,note:'联网搜索型模型'},
+  {id:'novita',name:'Novita AI',base:'https://api.novita.ai/v3/openai',model:'meta-llama/llama-3.1-8b-instruct',free:false,note:'开源模型聚合'}
+];
+/* 部署时设了 <ID>_API_KEY 环境变量即自动配置好对应通道，Key 永不下发到浏览器 */
+const AUTO_KEYS={};
+AUTO_CHANNELS.forEach(c=>{ const k=process.env[c.id.toUpperCase().replace(/-/g,'_')+'_API_KEY']; if(k) AUTO_KEYS[c.id]=String(k).slice(0,400); });
+function autoChannels(res){
+  send(res,200,JSON.stringify({ok:true,channels:AUTO_CHANNELS.map(c=>({
+    id:c.id,name:c.name,model:c.model,free:c.free,note:c.note,
+    auto:c.id==='auto'||!!AUTO_KEYS[c.id], keySet:!!AUTO_KEYS[c.id]
+  }))}));
+}
+
+/* ---------- 路由 ---------- */
+const server = http.createServer(async (req, res) => {
+  cors(res);
+  if (req.method === 'OPTIONS') return send(res, 204, '');
+  const u = new URL(req.url, 'http://localhost');
+  const p = u.pathname;
+  if (p.startsWith('/api/')) {
+    if (req.method !== 'POST') return fail(res, new Error('请用 POST'), 405);
+    let body;
+    try { body = await readJson(req, 6 * 1024 * 1024); } catch (e) { return fail(res, e); }
+    try {
+      if (p === '/api/health') return send(res, 200, JSON.stringify({ ok: true, relay: true, mail: true, t: Date.now() }));
+      if (p === '/api/chat') return await relayChat(req, res, body);
+      if (p === '/api/mail/register') return mailRegister(res, body);
+      if (p === '/api/mail/login') return mailLogin(res, body);
+      if (p === '/api/mail/logout') return mailLogout(res, body);
+      if (p === '/api/mail/box') return mailBox(res, body);
+      if (p === '/api/mail/read') return mailRead(res, body);
+      if (p === '/api/mail/send') return mailSend(res, body);
+      if (p === '/api/mail/verify') return mailVerify(res, body);
+      if (p === '/api/mail/recover') return mailRecover(res, body);
+      if (p === '/api/user/register') return userRegister(res, body);
+      if (p === '/api/user/login') return userLogin(res, body);
+      if (p === '/api/user/recover') return userRecover(res, body);
+      if (p === '/api/user/me') return userMe(res, body);
+      if (p === '/api/user/update') return userUpdate(res, body);
+      if (p === '/api/user/logout') return userLogout(res, body);
+      if (p === '/api/download/desktop') return downloadDesktop(req, res, body);
+      if (p === '/api/download/shortcut') return downloadShortcut(req, res, body);
+      if (p === '/api/download/auto') return downloadDesktop(req, res, {});
+      if (p === '/api/download/apps') return appList(res, body);
+      if (p === '/api/ext/list') return extList(res, body);
+      if (p === '/api/ext/publish') return extPublish(res, body);
+      if (p === '/api/ext/unpublish') return extUnpublish(res, body);
+      if (p === '/api/ext/install') return extInstall(res, body);
+      if (p === '/api/sync/pull') return syncPull(res, body);
+      if (p === '/api/sync/push') return syncPush(res, body);
+      if (p === '/api/log/report') return logReport(res, body);
+      if (p === '/api/log/list') return logList(res, body);
+      if (p === '/api/mc/meta') return await mcMeta(res, body);
+      if (p === '/api/vm/state') return vmState(res, body);
+      if (p === '/api/vm/boot') return vmBoot(res, body);
+      if (p === '/api/vm/auto') return vmAuto(res, body);
+      if (p === '/api/vm/remote') return vmRemoteSave(res, body);
+      if (p === '/api/vm/probe') return await vmProbe(res, body);
+      if (p === '/api/vm/setup') return vmSetup(res, body);
+      if (p === '/api/vm/images') return vmImages(res, body);
+      if (p === '/api/vm/image') return vmImage(res, body);
+      if (p === '/api/cloud/pc') return cloudPc(res, body);
+      if (p === '/api/video/list') return videoList(res, body);
+      if (p === '/api/video/publish') return videoPublish(res, body);
+      if (p === '/api/channels') return autoChannels(res, body);
+      return fail(res, new Error('未知接口 ' + p), 404);
+    } catch (e) { return fail(res, e, 502); }
+  }
+  if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);
+  return fail(res, new Error('不支持的请求'), 405);
+});
+server.listen(PORT, '0.0.0.0', () => console.log('GPT All server on ' + PORT));

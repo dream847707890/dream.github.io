@@ -1,0 +1,22 @@
+{
+ "instances": {
+  "win7": {
+   "id": "VM-001",
+   "boots": 0,
+   "lastBoot": 0,
+   "on": false
+  },
+  "win10": {
+   "id": "VM-002",
+   "boots": 0,
+   "lastBoot": 0,
+   "on": false
+  },
+  "win11": {
+   "id": "VM-003",
+   "boots": 0,
+   "lastBoot": 0,
+   "on": false
+  }
+ }
+}

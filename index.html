@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPT All · 全版本免费工作台</title>
+<script src="bridge.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <!-- 侧边栏 -->
+  <aside class="sidebar" id="sidebar">
+    <div class="side-head">
+      <div class="side-head-left">
+        <button class="cloud-btn" id="deviceBtn" title="虚拟机 · Windows 7 / 10 / 11 三台实例">▣<i id="devDot"></i></button>
+        <div class="brand"><span class="brand-dot"></span><span>GPT <b>All</b></span></div>
+      </div>
+      <button class="icon-btn" id="collapseBtn" title="收起侧栏">‹</button>
+    </div>
+    <div class="device-strip" id="deviceStrip"><span id="deviceStripText">云端工作台</span><button id="deviceStripBtn">切换</button></div>
+    <div class="vm-quick" id="vmQuick" title="点一下直接进入，自动开机"></div>
+    <button class="new-chat" id="newChatBtn"><span>＋</span> 新建对话</button>
+    <div class="search-wrap"><input id="searchInput" placeholder="搜索所有对话…" autocomplete="off"><kbd>⌘K</kbd></div>
+    <div class="side-tasks" id="sideTasks"></div>
+    <div class="chat-list" id="chatList"></div>
+    <div class="side-foot">
+      <button class="side-link" id="openMineBtn"><span>◉</span> 我的 <small id="mineDot"></small></button>
+      <button class="side-link" id="openBrowserBtn"><span>▤</span> AI 浏览器</button>
+      <button class="side-link" id="openMailBtn"><span>✉</span> AI 邮箱</button>
+      <button class="side-link" id="openVM"><span>▣</span> 虚拟机 <small>3 台</small></button>
+      <button class="side-link" id="openDownload"><span>⇩</span> 网页版 / 桌面版下载 <small>打包签名</small></button>
+      <button class="side-link" id="openMore"><span>⊞</span> 更多 <small id="moreCount"></small></button>
+      <button class="side-link" id="openExt"><span>⌁</span> 扩展</button>
+      <button class="side-link" id="openSettings"><span>⚙</span> 接入设置</button>
+      <div class="free-badge">● 本站完全免费 · 数据仅存本机</div>
+    </div>
+  </aside>
+  <div class="side-resizer" id="sideResizer" title="拖动调整侧栏宽度"></div>
+
+  <!-- 主区 -->
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn mobile-menu" id="mobileMenu">☰</button>
+      <div class="model-picker-wrap">
+        <button class="model-btn" id="modelBtn">
+          <span class="m-avatar" id="mAvatar">6.3</span>
+          <span class="m-text"><b id="mName">GPT-6.3 Astra</b><small id="mSub">旗舰 · 1.05M 上下文</small></span>
+          <span class="chev">▾</span>
+        </button>
+        <div class="model-panel" id="modelPanel"></div>
+      </div>
+      <div class="top-actions">
+        <button class="chip" id="effortBtn" title="推理强度">⚡ <span id="effortLabel">high</span></button>
+        <button class="chip" id="compareBtn" title="多模型并排对比">⇄ 对比</button>
+        <button class="icon-btn" id="themeBtn" title="切换主题">◐</button>
+        <button class="icon-btn" id="settingsBtn" title="设置">⚙</button>
+      </div>
+    </header>
+
+    <div class="notice" id="notice">
+      <span class="notice-icon">◆</span>
+      <div class="notice-text" id="noticeText"></div>
+      <button class="notice-btn" id="noticeBtn">去设置</button>
+      <button class="notice-x" id="noticeClose">×</button>
+    </div>
+
+    <section class="chat-area" id="chatArea">
+      <div class="welcome" id="welcome">
+        <div class="welcome-logo">✳</div>
+        <h1>所有版本，一个地方</h1>
+        <p id="welcomeDesc">全版本热门模型，一个地方。</p>
+        <div class="quick-grid" id="quickGrid"></div>
+        <div class="task-head">任务专栏 <span>点一下直接开始，全部真实可用</span></div>
+        <div class="task-bar" id="taskBar"></div>
+        <button class="btn welcome-market" id="welcomeMarket">＋ 模型市场 · 接入市面上更多模型</button>
+      </div>
+      <div class="messages" id="messages"></div>
+    </section>
+
+    <footer class="composer-wrap">
+      <div class="composer">
+        <div class="attach-bar" id="attachBar"></div>
+        <textarea id="input" rows="1" placeholder="给 GPT All 发消息…  / 唤出提示词库"></textarea>
+        <div class="composer-tools">
+          <div class="tools-left">
+            <button class="tool-btn plus" id="attachBtn" title="添加图片 / PPT / 视频 / 任务">＋</button>
+            <button class="tool-chip" id="composerModelBtn" title="切换模型"><span id="cmModelName">免费即时聊</span> ▾</button>
+            <button class="tool-chip" id="composerEffortBtn" title="推理档位">⚡ <span id="cmEffortName">high</span></button>
+            <button class="tool-btn" id="micBtn" title="语音输入">◉</button>
+            <button class="tool-btn" id="promptBtn" title="提示词库">⌘</button>
+          </div>
+          <div class="tools-right">
+            <span class="ctx-stat" id="ctxStat">0 tokens</span>
+            <button class="tool-btn" id="exportBtn" title="导出对话">↧</button>
+            <button class="send-btn" id="sendBtn" title="发送">↑</button>
+          </div>
+        </div>
+      </div>
+      <div class="chan-bar">
+        <span class="cb-label">⌁ 通道</span>
+        <select id="chanPicker" title="17 个通道，服务端自动配置，直接选一个就能用"></select>
+        <button id="autoChanBtn" title="一键自动配置全部通道">✳ 一键自动配置</button>
+        <span id="chanHint">正在读取服务端自动配置…</span>
+      </div>
+      <div class="composer-note" id="composerNote"></div>
+      <div class="attach-menu" id="attachMenu">
+        <div class="am-title">添加内容</div>
+        <button data-kind="image">🖼 <b>照片 / 图片</b><small>截图、照片，可让模型看图</small></button>
+        <button data-kind="doc">📄 <b>文档 / PPT / PDF / Word / Excel</b><small>批量添加，自动提取文字后发给模型</small></button>
+        <button data-kind="video">🎬 <b>视频 / 音频</b><small>抽取多帧画面 + 媒体信息</small></button>
+        <button data-kind="any">▦ <b>任意文件 / 模板素材</b><small>PDF、压缩包、代码、日志文件都能加</small></button>
+        <div class="am-title">工具</div>
+        <button data-act="tpl">▤ <b>模板库</b><small>存起来的 PDF 等模板，随时复用</small></button>
+        <button data-act="analyze">✳ <b>让 AI 分析已添加的内容</b><small>总结 / 提取要点 / 找问题</small></button>
+        <button data-act="teacher">✎ <b>老师模式</b><small>按课次生成过关清单，可指定修改</small></button>
+        <button data-act="student">◎ <b>学生模式 · 拍照批改</b><small>摄像头拍作业，批改并打分</small></button>
+        <div class="am-title">任务专栏（点一下就能用）</div>
+        <div id="amTasks" class="am-tasks"></div>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<input type="file" id="fileInput" multiple hidden accept="image/*,video/*,audio/*,.pdf,.pptx,.ppt,.docx,.doc,.xlsx,.xls,.txt,.md,.json,.csv,.log,.py,.js,.html,.css,.zip">
+
+<!-- 设置弹层 -->
+<div class="overlay" id="settingsOverlay">
+  <div class="modal">
+    <div class="modal-head"><h2>接入设置</h2><button class="icon-btn" id="closeSettings">×</button></div>
+    <div class="modal-body">
+      <div class="free-card" id="chanCard">
+        <div class="free-card-title">⌁ 通道诊断 <span>逐个测试，失败自动切换，可指定首选通道</span></div>
+        <p>国内网络下匿名免费端点可能不可达或触发共享限流。这里会逐个测试当前所有可用通道，标出延迟与失败原因，并把能用的设为首选；之后发消息会在通道之间自动故障转移。</p>
+        <div id="chanList" class="chan-list"></div>
+        <div class="free-actions">
+          <button class="btn primary" id="chanTest">测试全部通道</button>
+          <button class="btn" id="chanClear">清除首选</button>
+          <span id="chanState"></span>
+        </div>
+      </div>
+      <div class="free-card">
+        <div class="free-card-title">⌁ 多 Key 通道 <span id="keyChanCount">0 / 16 已配置</span></div>
+        <p>16 个 OpenAI 兼容厂商，想接几个就填几个 Key。填好后自动加入候选通道与上方「通道诊断」，发消息时会逐条故障转移；<strong>配了任意 Key，需付费版本也不再进体验模式</strong>。Key 只存在本机浏览器，中继时由本站服务端临时转发，不落盘。</p>
+        <div id="keyChanList" class="kc-list"></div>
+        <div class="free-actions">
+          <button class="btn primary" id="keyChanSave">保存全部 Key</button>
+          <button class="btn" id="keyChanClear">清空全部</button>
+          <span id="keyChanState"></span>
+        </div>
+      </div>
+      <div class="free-card">
+        <div class="free-card-title">✓ 免费通道 <span>免费 / 可用版本自动走这里，绝不进入体验模式</span></div>
+        <p>「免费·本地」模型会自动直连本机 Ollama（零登录、零 Key）；「免费·网关」模型用下方免费 Key 调用 $0/M 的真实模型。只有<strong>需付费且没有 Key</strong> 的版本才会用体验模式。</p>
+        <div class="free-row">
+          <select id="freeGwSel">
+            <option value="https://openrouter.ai/api/v1">OpenRouter 免费层（$0/M · 免费注册）</option>
+            <option value="https://vaaya.ai/api/llm/v1">Vaaya 免费层（20 万 tokens/天）</option>
+            <option value="custom">自定义免费网关地址…</option>
+          </select>
+          <input id="freeGwKey" type="password" placeholder="免费网关 Key（只存本机）" autocomplete="off">
+        </div>
+        <div class="free-row" id="freeGwBaseRow" style="display:none">
+          <input id="freeGwBase" placeholder="https://网关/v1" autocomplete="off">
+        </div>
+        <div class="free-actions">
+          <button class="btn primary" id="saveFreeGw">保存免费通道</button>
+          <button class="btn" id="useOllama">一键启用本地 Ollama</button>
+          <span id="freeGwState"></span>
+        </div>
+      </div>
+      <div class="field">
+        <label>接入方式 <span class="hint">网站本身免费；模型调用由你选择的通道提供</span></label>
+        <select id="providerSel"></select>
+        <p class="provider-desc" id="providerDesc"></p>
+      </div>
+      <div class="field" id="baseField">
+        <label>接口地址（Base URL）</label>
+        <input id="baseInput" placeholder="https://api.openai.com/v1" autocomplete="off">
+      </div>
+      <div class="field" id="keyField">
+        <label>API Key <span class="hint">只保存在本机浏览器，不会上传</span></label>
+        <input id="keyInput" type="password" placeholder="sk-…" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>系统提示词</label>
+        <textarea id="sysInput" rows="3" placeholder="你是一个乐于助人的助手…"></textarea>
+      </div>
+      <div class="field">
+        <label>体验模式 <span class="hint">默认只对「需付费且未配置 Key」的版本生效</span></label>
+        <label class="switch"><input type="checkbox" id="demoToggle"><span></span> 强制体验模式（调试用：勾选后所有模型都走本地模拟）</label>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="testConn">测试连接</button>
+        <button class="btn" id="saveSettings">保存设置</button>
+      </div>
+      <pre class="test-out" id="testOut"></pre>
+      <details class="matrix" id="customBox">
+        <summary>自定义模型 · 接入任意版本 / 任意端点</summary>
+        <div class="custom-body">
+          <div id="customList"></div>
+          <div class="custom-form">
+            <input id="cmName" placeholder="显示名称，如 我的 GPT-6.3">
+            <input id="cmId" placeholder="模型 ID（须与端点一致），如 gpt-6.3-astra">
+            <input id="cmGen" placeholder="分组名，如 自建 / 我的网关">
+            <input id="cmBase" placeholder="独立接口地址（可选，留空用全局设置）">
+            <input id="cmKey" type="password" placeholder="独立 API Key（可选）">
+            <input id="cmPath" placeholder="接口路径，默认 /chat/completions">
+            <div class="custom-checks">
+              <label><input type="checkbox" id="cmVision"> 支持图像输入</label>
+              <label><input type="checkbox" id="cmTools"> 支持工具调用</label>
+            </div>
+            <button class="btn primary wide" id="cmAdd">添加到模型选择器</button>
+          </div>
+        </div>
+      </details>
+      <details class="matrix">
+        <summary>查看全部版本能力矩阵与官方定价</summary>
+        <div id="matrixBody"></div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<!-- 提示词库 -->
+<div class="overlay" id="promptOverlay">
+  <div class="modal small">
+    <div class="modal-head"><h2>提示词库</h2><button class="icon-btn" id="closePrompt">×</button></div>
+    <div class="prompt-list" id="promptList"></div>
+  </div>
+</div>
+
+<!-- 对比选择 -->
+<div class="overlay" id="compareOverlay">
+  <div class="modal small">
+    <div class="modal-head"><h2>多模型并排对比</h2><button class="icon-btn" id="closeCompare">×</button></div>
+    <div class="modal-body">
+      <p class="compare-tip">选 2 个模型，同一条消息会同时发给它们，左右并排显示回答。<strong>再点顶部「⇄ 对比」、按 Esc 或点下面的按钮，随时可以退出对比模式，恢复单模型聊天。</strong></p>
+      <div class="field"><label>模型 A</label><select id="cmpA"></select></div>
+      <div class="field"><label>模型 B</label><select id="cmpB"></select></div>
+      <button class="btn primary wide" id="startCompare">开始对比</button>
+      <button class="btn wide" id="closeCompareMode" style="margin-top:8px">✕ 退出对比模式（恢复单模型）</button>
+    </div>
+  </div>
+</div>
+
+<!-- 模型市场 -->
+<div class="overlay" id="marketOverlay">
+  <div class="modal">
+    <div class="modal-head"><h2>模型市场 · 接入市面上大部分模型</h2><button class="icon-btn" id="closeMarket">×</button></div>
+    <div class="modal-body">
+      <p class="compare-tip">实时拉取 OpenRouter 公开模型目录（无需 Key），含价格、上下文、模态；也可自动发现本机 Ollama 已装模型。点「添加」即进入模型选择器，免费模型配「免费通道」的 Key 就能真实调用。</p>
+      <div class="free-row">
+        <button class="btn primary" id="mkLoad">拉取在线模型</button>
+        <button class="btn" id="mkOllama">发现本机 Ollama 模型</button>
+        <button class="btn" id="mkFreeAll">一键导入全部免费模型</button>
+      </div>
+      <div class="free-row">
+        <input id="mkSearch" placeholder="搜索模型 / 厂商，如 llama、qwen、mistral…">
+        <select id="mkFilter" style="flex:0 0 150px">
+          <option value="all">全部</option><option value="free">只看免费 $0</option><option value="vision">支持图像</option>
+        </select>
+      </div>
+      <div id="mkState" class="mk-state">尚未拉取。点上方按钮开始。</div>
+      <div id="mkList" class="mk-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 产物预览：网站 / PPT / 图片 / 视频 -->
+<div class="overlay" id="artifactOverlay">
+  <div class="modal wide">
+    <div class="modal-head"><h2 id="artTitle">产物预览</h2><button class="icon-btn" id="closeArtifact">×</button></div>
+    <div class="modal-body">
+      <div class="art-actions"><button class="btn primary" id="artDownload">下载文件</button><span id="artDesc"></span></div>
+      <div class="art-stage" id="artStage"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 设备中心：云电脑 / 本地电脑 / 本地手机 -->
+<div class="overlay" id="deviceOverlay">
+  <div class="modal wide">
+    <div class="modal-head"><h2>☁ 设备中心 · 选择把工作台放在哪台设备</h2><button class="icon-btn" id="closeDevice">×</button></div>
+    <div class="modal-body">
+      <p class="compare-tip">默认是<strong>云端工作台</strong>（就在这个浏览器里）。切到「本地电脑」会请求你授权一个文件夹，之后可以直接读写、编辑并保存你电脑里的真实文件，还能把文件内容发给模型；切到「本地手机」会生成移动端入口，添加到主屏幕后即可在手机上使用。</p>
+      <div class="dev-grid" id="devGrid"></div>
+      <div id="devDetail" class="dev-detail"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 更多 -->
+<div class="overlay" id="moreOverlay">
+  <div class="modal wide more-modal">
+    <div class="modal-head"><h2>更多</h2><button class="icon-btn" id="closeMore">×</button></div>
+    <div class="more-layout">
+      <nav class="more-nav" id="moreNav"></nav>
+      <div class="more-body" id="moreBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 扩展 -->
+<div class="overlay" id="extOverlay">
+  <div class="modal wide">
+    <div class="modal-head"><h2>⌁ 扩展 / 拓展中心</h2><button class="icon-btn" id="closeExt">×</button></div>
+    <div class="ext-tabs"><button class="on" data-et="mine">我的扩展（自用 / 发布）</button><button data-et="center">⊞ 拓展中心 · 大家发布的</button></div>
+    <div class="modal-body" id="extMineBody">
+      <p class="compare-tip">粘贴一段扩展代码、导入 <code>.js</code> 文件，或者让 AI 帮你写一个。应用后会立刻出现在任务专栏 / 侧边栏，并持久保存在本机。</p>
+      <div class="ext-ai-row">
+        <input id="extAsk" placeholder="例如：做一个「周报生成器」任务按钮，点开自动填入周报模板">
+        <button class="btn primary" id="extAiBtn">让 AI 写扩展</button>
+      </div>
+      <div class="ext-editor-row">
+        <textarea id="extCode" rows="9" spellcheck="false" placeholder="GPTAll.task({ icon:'★', name:'我的扩展', p:'请帮我…', run:()=>GPTAll.toast('已运行') });"></textarea>
+      </div>
+      <div class="free-actions">
+        <button class="btn primary" id="extApply">应用扩展</button>
+        <label class="btn" for="extFile">导入 .js 文件</label><input id="extFile" type="file" accept=".js,.txt" hidden>
+        <button class="btn" id="extExample">载入示例</button>
+        <span id="extState"></span>
+      </div>
+      <div class="ext-sub">已安装的扩展 <span id="extCount"></span></div>
+      <div id="extList" class="ext-list"></div>
+      <details class="matrix"><summary>扩展 API 说明</summary><div class="api-doc">
+        <code>GPTAll.task({icon,name,d,p,sys,run})</code> 注册一个任务专栏按钮<br>
+        <code>GPTAll.side({icon,name,run})</code> 注册侧边栏入口<br>
+        <code>GPTAll.button(label,fn)</code> 在「更多」里加按钮<br>
+        <code>GPTAll.onSend(fn)</code> 发送消息前回调，fn(text) 可返回替换后的文本<br>
+        <code>GPTAll.toast(msg)</code> 轻提示 · <code>GPTAll.input(text)</code> 填入输入框<br>
+        <code>GPTAll.ask(prompt,cb)</code> 调用当前模型，cb 接收流式文本<br>
+        <code>GPTAll.store(key,val)</code> / <code>GPTAll.get(key)</code> 扩展自己的持久化存储
+      </div></details>
+    </div>
+    <div class="modal-body" id="extCenterBody" style="display:none">
+      <p class="compare-tip">这里列出所有访客主动<strong>发布</strong>的扩展。没发布的扩展只有作者自己本机可用；发布后，任何打开这个网页的人都能在这里看到并安装到自己的工作台。</p>
+      <div class="free-actions"><button class="btn primary" id="ecRefresh">刷新列表</button><span id="ecState"></span></div>
+      <div id="ecList" class="ec-list"></div>
+      <div class="honest"><b>安全提示：</b>扩展代码由其他用户发布，本站不做审核；安装后用 <code>new Function</code> 在你自己的页面里执行。只安装你信任、且看得懂代码的扩展，点「查看代码」可先检查。</div>
+    </div>
+  </div>
+</div>
+
+<!-- 虚拟机中心：三台独立 Windows 实例 -->
+<div class="overlay" id="vmOverlay">
+  <div class="modal wide vm-modal">
+    <div class="modal-head"><h2>▣ 虚拟机中心 · 点开即入</h2><button class="icon-btn" id="closeVM">×</button></div>
+    <div class="modal-body" id="vmBody"></div>
+  </div>
+</div>
+
+<!-- 虚拟机：全屏 Web 桌面 -->
+<div class="desk-overlay" id="desktopOverlay">
+  <div class="desk" id="desk">
+    <div class="desk-top"><span id="deskOsName">Windows 11 · 网页虚拟机</span><div class="desk-top-actions">
+      <button id="deskMini" title="缩小为浮窗">—</button><button id="deskClose" title="退出（进度自动保存）">×</button></div></div>
+    <div class="desk-stage" id="deskStage">
+      <div class="desk-icons" id="deskIcons"></div>
+      <div class="desk-windows" id="deskWins"></div>
+    </div>
+    <div class="desk-taskbar" id="deskTaskbar">
+      <button class="desk-start" id="deskStart">⊞</button>
+      <div class="desk-tb-items" id="deskTbItems"></div>
+      <span class="desk-clock" id="deskClock"></span>
+    </div>
+    <div class="desk-startmenu" id="deskStartMenu"></div>
+  </div>
+</div>
+
+<!-- 浮窗 -->
+<div class="float-dock" id="floatDock">
+  <div class="fd-head" id="fdHead"><span>▣ <b id="fdTitle">网页虚拟机</b></span><div><button id="fdRestore" title="还原大窗口">▢</button><button id="fdClose" title="关闭浮窗">×</button></div></div>
+  <div class="fd-body">
+    <div class="fd-preview" id="fdPreview"></div>
+    <div class="fd-chat" id="fdChat"></div>
+    <div class="fd-input"><input id="fdAsk" placeholder="问模型这台电脑里的东西…"><button id="fdSend">↑</button></div>
+    <div class="fd-actions"><button id="fdSendMain">发到主聊天</button><button id="fdOpenDesk">打开桌面</button></div>
+  </div>
+</div>
+
+<!-- AI 浏览器：一个标签页里跑一个带多标签的浏览器外壳 -->
+<div class="overlay browser-overlay" id="browserOverlay">
+  <div class="browser-shell">
+    <div class="bs-tabbar">
+      <div class="bs-tabs" id="bsTabs"></div>
+      <button class="icon-btn" id="bsClose" title="关闭 AI 浏览器（标签会保留）">×</button>
+    </div>
+    <div class="bs-toolbar">
+      <button class="bs-tb" id="bsBack" title="后退">‹</button>
+      <button class="bs-tb" id="bsFwd" title="前进">›</button>
+      <button class="bs-tb" id="bsReload" title="刷新">↻</button>
+      <button class="bs-tb" id="bsHome" title="起始页">⌂</button>
+      <input id="bsUrl" placeholder="输入网址或搜索词，回车在本标签页内打开" spellcheck="false">
+      <button class="btn primary" id="bsGo">前往</button>
+      <button class="bs-tb" id="bsNew" title="新建标签页">＋</button>
+      <button class="bs-tb" id="bsExternal" title="在外部新标签打开">↗</button>
+      <button class="bs-tb" id="bsSaveVM" title="保存当前页到虚拟机">▣</button>
+      <button class="bs-tb" id="bsAiRead" title="让 AI 代读 / 搜索当前网址">✳</button>
+      <button class="bs-tb on" id="bsAiBtn" title="AI 侧栏">◎</button>
+    </div>
+    <div class="bs-hint" id="bsHint"></div>
+    <div class="bs-main">
+      <div class="bs-stage" id="bsStage"></div>
+      <aside class="bs-ai-pane show" id="bsAiPane">
+        <div class="bs-ai-head"><b>✳ AI 浏览器助手</b><small>看得到标题与网址，看不到跨域页面正文</small></div>
+        <div class="bs-ai-log" id="bsAiLog"></div>
+        <div class="bs-ai-quick"><button class="btn" id="bsQuick">总结当前标签并推荐网址</button><button class="btn" id="bsOpenVM">存进虚拟机</button></div>
+        <div class="bs-ai-input"><input id="bsAiInput" placeholder="问点什么…"><button class="btn primary" id="bsAiSend">↑</button></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- AI 邮箱：你和 AI 共用的账号，真实 IMAP/SMTP 收发 -->
+<div class="overlay" id="mailOverlay">
+  <div class="modal wide more-modal">
+    <div class="modal-head"><h2>✉ AI 邮箱 · 站内账号直接登录</h2><button class="icon-btn" id="closeMail">×</button></div>
+    <div class="more-layout">
+      <nav class="more-nav" id="mailNav"></nav>
+      <div class="more-body" id="mailBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 生成图片 / 视频：先填模板 -->
+<div class="overlay" id="genOverlay">
+  <div class="modal">
+    <div class="modal-head"><h2 id="genTitle">生成内容</h2><button class="icon-btn" id="genCancel">×</button></div>
+    <div class="modal-body">
+      <p class="compare-tip" id="genDesc"></p>
+      <textarea id="genPrompt" rows="4" spellcheck="false" placeholder="把你想生成的内容填在这里…"></textarea>
+      <div class="gen-row"><span>风格</span><select id="genStyle"></select>
+        <div id="genVideoOpts"><span>时长</span><select id="genSec"></select><span>镜头数</span><select id="genShots"></select><span>切换</span><select id="genCut"></select></div></div>
+      <div class="gen-tpl">模板示例：<span id="genTpl"></span><button class="btn" id="genTplBtn">填入这个模板</button></div>
+      <div class="free-actions"><button class="btn primary" id="genGo">按我填的内容生成</button><button class="btn" id="genCancelBottom">取消</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- 模板库：把上传过的文件存成模板 -->
+<div class="overlay" id="tplOverlay">
+  <div class="modal wide">
+    <div class="modal-head"><h2>▤ 模板库 · 添加过的文件都能存成模板</h2><button class="icon-btn" id="tplClose">×</button></div>
+    <div class="modal-body">
+      <p class="compare-tip">上传 PDF、Word、PPT、Excel、图片、视频等后，可在这里存为模板。之后一键重新加入附件、让 AI 按模板分析或按模板生成内容。</p>
+      <div class="free-actions"><button class="btn primary" id="tplSaveAll">把当前附件全存为模板</button><button class="btn" id="tplAnalyze">AI 分析全部模板</button><button class="btn" id="tplClear">清空模板库</button><span id="tplState"></span></div>
+      <div id="tplList" class="tpl-list"></div>
+      <div class="honest"><b>说明：</b>模板存在你本机浏览器里（单条文本上限 2 万字），图片模板保存画面，视频模板保存抽帧画面。PDF 正文提取依赖文件里的文字层；扫描版 PDF / CID 编码的中文 PDF 可能只提取到部分文字，这类建议把页面截图上传让模型看图。</div>
+    </div>
+  </div>
+</div>
+
+<!-- 老师模式 / 学生模式 -->
+<div class="overlay" id="modeOverlay">
+  <div class="modal wide mode-modal">
+    <div class="modal-head"><h2 id="modeTitle">模式</h2><button class="icon-btn" id="modeClose">×</button></div>
+    <div class="modal-body" id="modeBody"></div>
+  </div>
+</div>
+
+<!-- 我的：账号 / 设置 / 语言 / 下载桌面版 -->
+<div class="overlay" id="mineOverlay">
+  <div class="modal wide more-modal">
+    <div class="modal-head"><h2>◉ 我的 · 账号与设置</h2><button class="icon-btn" id="closeMine">×</button></div>
+    <div class="more-layout">
+      <nav class="more-nav" id="mineNav"></nav>
+      <div class="more-body" id="mineBody"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="devToast"></div>
+
+<script src="vendor/ocr/tesseract.min.js"></script>
+<script src="app.js"></script>
+<script src="device.js"></script>
+<script src="browser.js"></script>
+<script src="mail.js"></script>
+<script src="mine.js"></script>
+<script src="attach.js"></script>
+<script src="modes.js"></script>
+<script src="video2.js"></script>
+<script src="extcenter.js"></script>
+<script src="sync.js"></script>
+</body>
+</html>

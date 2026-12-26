@@ -1,0 +1,11 @@
+{
+  "name": "gpt-all",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GPT All 全版本免费工作台（同源服务：静态页 + AI 中继 + 邮件网关）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {}
+}
