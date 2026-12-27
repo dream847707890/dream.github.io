@@ -1033,6 +1033,222 @@ async function gbtWeb(res,b){
   }catch(e){ fail(res,new Error('打开失败：'+errMsg(e))); }
 }
 
+/* ---------- 官方系统模板：成套 .gbrom 刷机包（界面皮肤 + 真实可运行应用） ----------
+   模板是「这个系统的一套完整界面 + 一套装好就能用的应用」，刷入后整机真的换掉。
+   不是厂商 ROM 镜像：真正的 HarmonyOS / Windows 需要真实设备、虚拟化与授权，
+   网页不加载也不分发系统镜像；模板区给出官方系统入口。 */
+function romApp(kind,o){
+  const A=o.accent, BG=o.bg, FG=o.fg, SUB=o.sub, CARD=o.card, R=o.radius, F=o.font;
+  const base='body{margin:0;height:100vh;overflow:hidden;font-family:'+F+';background:'+BG+';color:'+FG+'}'+
+    'button,input,textarea,select{font-family:inherit}'+
+    '.top{height:46px;display:flex;align-items:center;gap:8px;padding:0 14px;background:'+A+';color:#fff;font-size:13px;font-weight:600}'+
+    '.btn{border:0;border-radius:'+R+'px;background:'+A+';color:#fff;padding:7px 13px;font-size:12px}'+
+    '.btn.ghost{background:'+CARD+';color:'+FG+'}'+
+    '.wrap{padding:14px;height:calc(100% - 46px);box-sizing:border-box;overflow:auto}'+
+    'input,textarea,select{border:1px solid '+SUB+';border-radius:'+R+'px;padding:7px 9px;background:'+CARD+';color:'+FG+';outline:none;font-size:12px}';
+  const K={};
+  K.calc={icon:'🧮',html:'<div class="top">🧮 计算器</div><div class="scr" id="s">0</div><div class="g" id="g"></div>',
+    css:base+'.scr{height:34%;display:flex;align-items:flex-end;justify-content:flex-end;padding:18px;font-size:36px;font-weight:300;word-break:break-all;color:'+A+'}'+
+      '.g{height:calc(66% - 46px);display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;box-sizing:border-box}'+
+      '.g button{border:0;border-radius:'+R+'px;background:'+CARD+';color:'+FG+';font-size:18px}.g button.op{background:'+A+';color:#fff}',
+    js:["var s='0',g=document.getElementById('g'),d=document.getElementById('s');",
+        "['C','(',')','/','7','8','9','*','4','5','6','-','1','2','3','+','0','.','⌫','='].forEach(function(k){",
+        "var b=document.createElement('button');b.textContent=k;if('/*-+='.indexOf(k)>-1)b.className='op';",
+        "b.onclick=function(){if(k==='C')s='0';else if(k==='⌫')s=s.length>1?s.slice(0,-1):'0';",
+        "else if(k==='='){try{s=String(Function('return ('+s+')')())}catch(e){s='错误'}}",
+        "else s=(s==='0'||s==='错误')?k:s+k;d.textContent=s};g.appendChild(b)});",
+        "addEventListener('keydown',function(e){if(/[0-9+\\-*/.=]/.test(e.key)){var k=e.key==='='?'=':e.key;",
+        "var bs=[...g.children],t=bs.find(function(x){return x.textContent===k});if(t)t.click()}if(e.key==='Enter'){",
+        "var t=[...g.children].find(function(x){return x.textContent==='='});if(t)t.click()}});"].join('\n')};
+  K.notes={icon:'📝',html:'<div class="top">📝 <span id="tname">笔记</span><span style="flex:1"></span><span id="st" style="font-size:10px;font-weight:400;opacity:.85">自动保存</span></div>'+
+    '<div class="wrap" style="padding:0;display:flex;flex-direction:column"><div style="padding:10px;display:flex;gap:6px"><input id="n" placeholder="新笔记标题" style="flex:1"><button class="btn" id="add">＋ 新建</button></div>'+
+    '<div id="list" style="padding:0 10px;display:flex;gap:6px;flex-wrap:wrap"></div>'+
+    '<textarea id="c" placeholder="写点什么…" style="flex:1;margin:10px;border:0;background:transparent;border-radius:0;font-size:14px;line-height:1.8;padding:4px"></textarea></div>',
+    css:base+'#list button{font-size:11px;padding:5px 9px;border-radius:'+R+'px;border:1px solid '+SUB+';background:'+CARD+';color:'+FG+'}#list button.on{background:'+A+';color:#fff;border-color:transparent}'+
+      'textarea{resize:none;color:'+FG+'}',
+    js:["var k='rom_notes',db=JSON.parse(localStorage.getItem(k)||'{}'),cur=localStorage.getItem(k+'_cur')||'';",
+      "function names(){return Object.keys(db)}function draw(){var l=document.getElementById('list');",
+      "l.innerHTML=names().map(function(n){return '<button data-n=\"'+n+'\" class=\"'+(n===cur?'on':'')+'\">'+n+'</button>'}).join('')||'<span style=\"font-size:11px;opacity:.6\">还没有笔记，新建一个</span>';",
+      "[...l.querySelectorAll('button')].forEach(function(b){b.onclick=function(){cur=b.dataset.n;localStorage.setItem(k+'_cur',cur);draw();show()}})}",
+      "function show(){document.getElementById('c').value=db[cur]||'';document.getElementById('tname').textContent=cur||'笔记'}",
+      "document.getElementById('add').onclick=function(){var n=document.getElementById('n').value.trim();if(!n)return;db[n]='';cur=n;",
+      "document.getElementById('n').value='';localStorage.setItem(k,JSON.stringify(db));localStorage.setItem(k+'_cur',cur);draw();show()};",
+      "document.getElementById('c').oninput=function(){if(!cur)return;db[cur]=this.value;localStorage.setItem(k,JSON.stringify(db));",
+      "document.getElementById('st').textContent='已保存 '+new Date().toLocaleTimeString()};",
+      "if(!cur&&names().length)cur=names()[0];draw();show();"].join('\n')};
+  K.paint={icon:'🎨',html:'<div class="top">🎨 画板</div><div style="padding:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+
+    '<input type="color" id="c" value="'+A+'" style="width:38px;height:30px;padding:2px"><input type="range" id="w" min="1" max="30" value="6" style="flex:1;min-width:70px">'+
+    '<button class="btn ghost" id="clr">清空</button><button class="btn" id="dl">↓ PNG</button></div><canvas id="cv" style="width:100%;height:calc(100% - 100px);touch-action:none;display:block"></canvas>',
+    css:base+'canvas{background:#fff}',
+    js:["var cv=document.getElementById('cv'),x=cv.getContext('2d'),on=false;",
+      "function size(){var d=cv.getBoundingClientRect();cv.width=d.width;cv.height=d.height;x.lineCap='round';x.lineJoin='round'}size();addEventListener('resize',size);",
+      "cv.onpointerdown=function(e){on=true;x.beginPath();x.moveTo(e.offsetX,e.offsetY)};",
+      "cv.onpointermove=function(e){if(!on)return;x.strokeStyle=document.getElementById('c').value;x.lineWidth=+document.getElementById('w').value;x.lineTo(e.offsetX,e.offsetY);x.stroke()};",
+      "addEventListener('pointerup',function(){on=false});",
+      "document.getElementById('clr').onclick=function(){x.clearRect(0,0,cv.width,cv.height)};",
+      "document.getElementById('dl').onclick=function(){var a=document.createElement('a');a.href=cv.toDataURL();a.download='画图.png';a.click()};"].join('\n')};
+  K.clock={icon:'🕒',html:'<div class="top">🕒 时钟</div><div class="v" id="t"></div><div class="d" id="d"></div>'+
+    '<div class="row"><button class="btn" id="sw">▶ 秒表</button><span id="sv" style="font-size:14px">00:00.0</span></div>',
+    css:base+'.v{height:40%;display:flex;align-items:center;justify-content:center;font-size:min(15vw,72px);font-weight:200;font-variant-numeric:tabular-nums;color:'+A+'}'+
+      '.d{text-align:center;opacity:.65;font-size:13px}.row{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:22px}',
+    js:["function go(){var d=new Date();document.getElementById('t').textContent=d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});",
+      "document.getElementById('d').textContent=d.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}go();setInterval(go,1000);",
+      "var n=0,tm=null;document.getElementById('sw').onclick=function(){if(tm){clearInterval(tm);tm=null;this.textContent='▶ 秒表';return}",
+      "this.textContent='⏸ 暂停';var t0=Date.now()-n*100;tm=setInterval(function(){n=Date.now()-t0;",
+      "document.getElementById('sv').textContent=String(Math.floor(n/60000)).padStart(2,'0')+':'+String(Math.floor(n/1000)%60).padStart(2,'0')+'.'+Math.floor(n/100)%10},50)};"].join('\n')};
+  K.files={icon:'📁',html:'<div class="top">📁 文件管理 <span style="flex:1"></span><button class="btn" id="new" style="padding:4px 10px">＋ 新建</button></div>'+
+    '<div class="wrap"><div id="list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px"></div>'+
+    '<div id="ed" style="display:none;margin-top:14px"><input id="fn" style="width:100%;box-sizing:border-box;margin-bottom:6px"><textarea id="fc" style="width:100%;height:140px;box-sizing:border-box;resize:vertical"></textarea>'+
+    '<div style="margin-top:6px;display:flex;gap:6px"><button class="btn" id="sv">保存</button><button class="btn ghost" id="del">删除</button></div></div></div>',
+    css:base+'.f{background:'+CARD+';border-radius:'+R+'px;padding:12px 8px;text-align:center;font-size:11px;cursor:pointer;border:1px solid '+SUB+'}'+
+      '.f b{display:block;font-size:26px;margin-bottom:6px}.f:hover{border-color:'+A+'}',
+    js:["var k='rom_files',db=JSON.parse(localStorage.getItem(k)||'{}'),cur='';",
+      "if(!Object.keys(db).length){db={'欢迎.txt':'这是本机真实的文件系统应用。\\n文件保存在浏览器本地，关掉再开还在。','示例.md':'# 可以编辑\\n\\n点「＋ 新建」创建自己的文件。'};localStorage.setItem(k,JSON.stringify(db))}",
+      "function draw(){document.getElementById('list').innerHTML=Object.keys(db).map(function(n){return '<div class=\"f\" data-n=\"'+n+'\"><b>📄</b>'+n+'</div>'}).join('');",
+      "[...document.querySelectorAll('.f')].forEach(function(e){e.onclick=function(){cur=e.dataset.n;open()}})}",
+      "function open(){document.getElementById('ed').style.display='block';document.getElementById('fn').value=cur;document.getElementById('fc').value=db[cur]||''}",
+      "document.getElementById('new').onclick=function(){cur='新文件'+(Object.keys(db).length+1)+'.txt';db[cur]='';localStorage.setItem(k,JSON.stringify(db));draw();open()};",
+      "document.getElementById('sv').onclick=function(){var n=document.getElementById('fn').value.trim();if(!n)return;",
+      "if(n!==cur){delete db[cur];cur=n}db[cur]=document.getElementById('fc').value;localStorage.setItem(k,JSON.stringify(db));draw();alert('已保存')};",
+      "document.getElementById('del').onclick=function(){delete db[cur];localStorage.setItem(k,JSON.stringify(db));cur='';document.getElementById('ed').style.display='none';draw()};draw();"].join('\n')};
+  K.browser={icon:'🌐',html:'<div class="top">🌐 浏览器</div><div style="display:flex;gap:6px;padding:8px"><input id="u" value="https://example.com" style="flex:1"><button class="btn" id="go">打开</button><button class="btn ghost" id="ext">↗</button></div>'+
+    '<div id="st" style="font-size:10.5px;opacity:.6;padding:0 10px 6px">可直接打开网页；站点禁止嵌入时点 ↗ 在新标签打开</div>'+
+    '<iframe id="f" style="width:100%;height:calc(100% - 106px);border:0;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>',
+    css:base,
+    js:["function url(){var u=document.getElementById('u').value.trim();if(!/^https?:\\/\\//i.test(u))u='https://'+u;document.getElementById('u').value=u;return u}",
+      "document.getElementById('go').onclick=function(){document.getElementById('f').src=url();document.getElementById('st').textContent='正在打开 '+url()};",
+      "document.getElementById('ext').onclick=function(){window.open(url(),'_blank')};",
+      "document.getElementById('u').onkeydown=function(e){if(e.key==='Enter')document.getElementById('go').click()};",
+      "document.getElementById('go').click();"].join('\n')};
+  K.terminal={icon:'›_',html:'<div class="top">›_ 终端</div><pre id="o" style="margin:0;padding:12px;height:calc(100% - 92px);overflow:auto;font:12px/1.7 monospace;white-space:pre-wrap"></pre>'+
+    '<div style="display:flex;gap:6px;padding:8px;border-top:1px solid '+SUB+'"><span style="color:'+A+';font:14px monospace">$</span><input id="i" placeholder="help / date / calc 1+1 / echo …" style="flex:1"></div>',
+    css:base+'input{border:0;background:transparent}',
+    js:["var o=document.getElementById('o'),h=[];function p(s){o.textContent+=s+'\\n';o.scrollTop=o.scrollHeight}",
+      "p('GBTAllui 模板终端 · 输入 help 查看命令');",
+      "function run(v){p('$ '+v);var a=v.trim().split(/\\s+/),c=a[0],r=v.slice(c.length).trim();",
+      "if(c==='help')p('help / date / time / echo <文字> / calc <表达式> / clear / ver / ls');",
+      "else if(c==='date')p(new Date().toLocaleString('zh-CN'));else if(c==='time')p(new Date().toLocaleTimeString('zh-CN'));",
+      "else if(c==='echo')p(r);else if(c==='calc'){try{p(String(Function('return ('+r+')')()))}catch(e){p('错误：'+e.message)}}",
+      "else if(c==='ver')p('系统模板 1.0 · 网页应用框架');else if(c==='ls')p('calc notes paint clock files browser terminal todo calendar settings');",
+      "else if(c==='clear')o.textContent='';else if(c)p('未知命令：'+c);h.push(v)}",
+      "document.getElementById('i').onkeydown=function(e){if(e.key!=='Enter')return;var v=this.value;this.value='';run(v)};"].join('\n')};
+  K.todo={icon:'✓',html:'<div class="top">✓ 待办</div><div class="wrap"><div style="display:flex;gap:6px;margin-bottom:12px"><input id="i" placeholder="添加一项待办" style="flex:1"><button class="btn" id="a">添加</button></div><div id="l"></div>'+
+    '<div style="margin-top:14px;font-size:11px;opacity:.6" id="s"></div></div>',
+    css:base+'.t{display:flex;align-items:center;gap:9px;padding:9px 11px;margin-bottom:6px;background:'+CARD+';border-radius:'+R+'px;font-size:12.5px}'+
+      '.t.done span{text-decoration:line-through;opacity:.5}.t span{flex:1}.t button{font-size:11px;color:'+A+'}',
+    js:["var k='rom_todo',db=JSON.parse(localStorage.getItem(k)||'[]');",
+      "function draw(){document.getElementById('l').innerHTML=db.map(function(x,i){return '<div class=\"t '+(x.d?'done':'')+'\"><input type=\"checkbox\" data-i=\"'+i+'\" '+(x.d?'checked':'')+'><span>'+x.t+'</span><button data-x=\"'+i+'\">×</button></div>'}).join('')||'<div style=\"font-size:12px;opacity:.6\">空空如也</div>';",
+      "document.getElementById('s').textContent=db.filter(function(x){return x.d}).length+' / '+db.length+' 已完成';",
+      "[...document.querySelectorAll('[data-i]')].forEach(function(c){c.onchange=function(){db[+c.dataset.i].d=c.checked;save();draw()}});",
+      "[...document.querySelectorAll('[data-x]')].forEach(function(b){b.onclick=function(){db.splice(+b.dataset.x,1);save();draw()}})}",
+      "function save(){localStorage.setItem(k,JSON.stringify(db))}",
+      "document.getElementById('a').onclick=function(){var v=document.getElementById('i').value.trim();if(!v)return;db.push({t:v,d:false});document.getElementById('i').value='';save();draw()};",
+      "document.getElementById('i').onkeydown=function(e){if(e.key==='Enter')document.getElementById('a').click()};draw();"].join('\n')};
+  K.calendar={icon:'📅',html:'<div class="top">📅 日历</div><div class="wrap"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'+
+    '<button class="btn ghost" id="pv">‹</button><b id="m" style="flex:1;text-align:center"></b><button class="btn ghost" id="nx">›</button></div>'+
+    '<div id="g" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px"></div>'+
+    '<div style="margin-top:12px"><b style="font-size:12px">📌 当日备忘</b><textarea id="n" style="width:100%;height:70px;box-sizing:border-box;margin-top:6px;resize:none"></textarea></div></div>',
+    css:base+'.c{aspect-ratio:1;display:grid;place-items:center;border-radius:'+R+'px;background:'+CARD+';font-size:11.5px;cursor:pointer;border:1px solid transparent}'+
+      '.c:hover{border-color:'+A+'}.c.today{background:'+A+';color:#fff}.c.h{background:transparent;opacity:.5;font-size:10px;cursor:default}',
+    js:["var d=new Date(),y=d.getFullYear(),m=d.getMonth(),sel=d.getDate(),k='rom_cal';",
+      "function go(){document.getElementById('m').textContent=y+' 年 '+(m+1)+' 月';",
+      "var first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate();",
+      "var h=['日','一','二','三','四','五','六'].map(function(x){return '<div class=\"c h\">'+x+'</div>'}).join(''),cells='';",
+      "for(var i=0;i<first;i++)cells+='<div></div>';for(var q=1;q<=days;q++)cells+='<div class=\"c '+(q===sel?'today':'')+'\" data-d=\"'+q+'\">'+q+'</div>';",
+      "document.getElementById('g').innerHTML=h+cells;",
+      "[...document.querySelectorAll('[data-d]')].forEach(function(e){e.onclick=function(){sel=+e.dataset.d;go();show()}});",
+      "document.getElementById('n').value=JSON.parse(localStorage.getItem(k)||'{}')[y+'-'+(m+1)+'-'+sel]||''}",
+      "function show(){var db=JSON.parse(localStorage.getItem(k)||'{}');db[y+'-'+(m+1)+'-'+sel]=document.getElementById('n').value;localStorage.setItem(k,JSON.stringify(db))}",
+      "document.getElementById('n').oninput=show;",
+      "document.getElementById('pv').onclick=function(){m--;if(m<0){m=11;y--}sel=1;go()};",
+      "document.getElementById('nx').onclick=function(){m++;if(m>11){m=0;y++}sel=1;go()};go();"].join('\n')};
+  K.settings={icon:'⚙',html:'<div class="top">⚙ 设置</div><div class="wrap">'+
+    '<div style="margin:10px 0;font-size:12px"><b>主题色</b><div style="margin-top:8px;display:flex;gap:7px" id="cs"></div></div>'+
+    '<div style="margin:14px 0;font-size:12px"><b>字号</b><input type="range" id="fs" min="11" max="20" value="13" style="width:100%"></div>'+
+    '<div style="margin:14px 0;font-size:12px"><b>圆角</b><input type="range" id="rd" min="0" max="30" value="'+parseInt(R)+'" style="width:100%"></div>'+
+    '<div style="margin-top:16px;padding:12px;background:'+CARD+';border-radius:'+R+'px;font-size:11.5px;line-height:1.9" id="info"></div></div>',
+    css:base+'.sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}',
+    js:["var cs=['"+A+"','#f87171','#fb923c','#facc15','#34d399','#22d3ee','#60a5fa','#a78bfa','#f472b6'];",
+      "document.getElementById('cs').innerHTML=cs.map(function(c){return '<button class=\"sw\" data-c=\"'+c+'\" style=\"background:'+c+'\"></button>'}).join('');",
+      "[...document.querySelectorAll('[data-c]')].forEach(function(b){b.onclick=function(){document.querySelector('.top').style.background=b.dataset.c;",
+      "localStorage.setItem('rom_accent',b.dataset.c);b.style.borderColor='#fff'}});",
+      "document.getElementById('fs').oninput=function(){document.body.style.fontSize=this.value+'px'};",
+      "document.getElementById('rd').oninput=function(){[...document.querySelectorAll('.btn,.f,.t,.c')].forEach(function(e){e.style.borderRadius=this.value+'px'},this)};",
+      "document.getElementById('info').innerHTML='设备：GBTAllui 模板系统<br>版本：1.0 · 网页应用框架<br>'+navigator.userAgent.slice(0,60);"].join('\n')};
+  const x=K[kind]||K.notes;
+  return {package:o.pkg+'.'+kind,name:o.name,icon:o.icon||x.icon,version:'1.0',html:x.html,css:x.css,js:x.js};
+}
+
+const ROM_DEFS=[
+ {id:'harmony',name:'华为 HarmonyOS',short:'HUAWEI',ver:'4.2',icon:'🔷',skin:'harmony',
+  desc:'鸿蒙风格：万象壁纸、鸿蒙桌面、底部 Dock、大文件夹、状态栏',accent:'#0a59f7',
+  wall:'linear-gradient(150deg,#0b1e5b 0%,#4b3fb5 42%,#c65b9e 74%,#f0a5a0 100%)',
+  bg:'#f7f9ff',fg:'#1a2340',sub:'#dbe3f5',card:'#fff',radius:22,font:'"HarmonyOS Sans","PingFang SC",system-ui,sans-serif',
+  official:'https://consumer.huawei.com/cn/harmonyos/',officialName:'华为 HarmonyOS 官网',
+  names:{calc:'计算器',notes:'备忘录',paint:'画板',clock:'时钟',files:'文件管理',browser:'浏览器',terminal:'终端',todo:'待办',calendar:'日历',settings:'设置'},
+  apps:['clock','calc','notes','files','browser','todo','calendar','paint'],
+  cfg:{bar:'bottom',barSize:62,radius:22,icon:58,fontSize:12,dark:false,status:true,dock:['drawer','browser','files','store','settings'],widgets:['clock','tip'],transparency:.05}},
+ {id:'win11',name:'Windows 11',short:'Windows',ver:'11 23H2',icon:'🪟',skin:'win11',
+  desc:'居中任务栏、云母质感、圆角窗口、开始菜单网格、三键窗口控制',accent:'#0067c0',
+  wall:'linear-gradient(135deg,#0b2b5c 0%,#1a5fb4 35%,#3b8ee8 62%,#8ec5f5 100%)',
+  bg:'#f3f6fb',fg:'#1b1b1f',sub:'#d6dce8',card:'#fff',radius:9,font:'"Segoe UI",system-ui,sans-serif',
+  official:'https://www.microsoft.com/zh-cn/software-download/windows11',officialName:'微软官方 Windows 11 下载',
+  names:{calc:'计算器',notes:'记事本',paint:'画图',clock:'时钟',files:'文件资源管理器',browser:'Edge 风格浏览器',terminal:'终端',todo:'待办事项',calendar:'日历',settings:'设置'},
+  apps:['files','notes','calc','paint','browser','terminal','todo','settings'],
+  cfg:{bar:'bottom',barSize:52,radius:9,icon:52,fontSize:12,dark:false,status:false,dock:['drawer','browser','files','store','settings','term'],widgets:['clock'],transparency:.05}},
+ {id:'hyperos',name:'小米 HyperOS',short:'Xiaomi',ver:'2.0',icon:'🟠',skin:'hyperos',
+  desc:'澎湃 OS 风格：橙色点缀、大圆角卡片、居中时钟小组件、底部 Dock',accent:'#ff6900',
+  wall:'linear-gradient(160deg,#2b1436 0%,#7c2d4f 45%,#e6653a 78%,#ffb26b 100%)',
+  bg:'#f6f6f8',fg:'#1c1c1e',sub:'#e2e2e8',card:'#fff',radius:20,font:'"MiSans","PingFang SC",system-ui,sans-serif',
+  official:'https://www.mi.com/shop/buy/detail?product_id=20648',officialName:'小米官网',
+  names:{calc:'计算器',notes:'笔记',paint:'画板',clock:'时钟',files:'文件管理',browser:'浏览器',terminal:'终端',todo:'待办',calendar:'日历',settings:'设置'},
+  apps:['clock','notes','calc','files','browser','calendar','todo','settings'],
+  cfg:{bar:'bottom',barSize:60,radius:20,icon:56,fontSize:12,dark:false,status:true,dock:['drawer','browser','files','store','settings'],widgets:['clock','apps'],transparency:.08}},
+ {id:'macos',name:'macOS',short:'',ver:'Sonoma',icon:'',skin:'macos',
+  desc:'顶部菜单栏、底部 Dock、红黄绿窗口按钮、毛玻璃',accent:'#0a84ff',
+  wall:'linear-gradient(150deg,#1b2a4a 0%,#3b4f8c 40%,#b06a9b 72%,#f0a37c 100%)',
+  bg:'#f5f5f7',fg:'#1d1d1f',sub:'#d8d8dd',card:'#fff',radius:12,font:'-apple-system,"PingFang SC",system-ui,sans-serif',
+  official:'https://www.apple.com.cn/macos/',officialName:'Apple macOS 官网',
+  names:{calc:'计算器',notes:'备忘录',paint:'预览画板',clock:'时钟',files:'访达',browser:'Safari 风格',terminal:'终端',todo:'提醒事项',calendar:'日历',settings:'系统设置'},
+  apps:['files','notes','calc','browser','terminal','calendar','todo','paint'],
+  cfg:{bar:'bottom',barSize:64,radius:12,icon:54,fontSize:12,dark:false,status:true,dock:['drawer','browser','files','store','settings'],widgets:['clock'],transparency:.1}},
+ {id:'android',name:'原生 Android',short:'Android',ver:'14',icon:'🤖',skin:'android',
+  desc:'AOSP / Material You 风格：大圆角、动态取色、手势导航条',accent:'#4285f4',
+  wall:'linear-gradient(160deg,#152a4e 0%,#2b5bb5 48%,#7aa8e8 78%,#c9e2ff 100%)',
+  bg:'#fdfcff',fg:'#1b1b21',sub:'#dfe3ec',card:'#fff',radius:26,font:'Roboto,"PingFang SC",system-ui,sans-serif',
+  official:'https://source.android.com/',officialName:'Android 开源项目',
+  names:{calc:'计算器',notes:'Keep 笔记',paint:'画板',clock:'时钟',files:'文件',browser:'Chrome 风格',terminal:'终端',todo:'任务',calendar:'日历',settings:'设置'},
+  apps:['clock','calc','notes','files','browser','todo','calendar','settings'],
+  cfg:{bar:'bottom',barSize:58,radius:26,icon:56,fontSize:12,dark:false,status:true,dock:['drawer','browser','files','store','settings'],widgets:['clock','tip'],transparency:.06}},
+ {id:'gbtallui',name:'GBTAllui 原始系统',short:'GBTAllui',ver:'1.0',icon:'◈',skin:'gbtallui',
+  desc:'出厂系统：极光壁纸、绿色主题、安卓式框架与指令 / AI 改界面',accent:'#34d399',
+  wall:'linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)',
+  bg:'#f8fafc',fg:'#0f172a',sub:'#dbe3ec',card:'#fff',radius:18,font:'system-ui,"PingFang SC",sans-serif',
+  official:'',officialName:'',
+  names:{calc:'计算器',notes:'便签',paint:'画板',clock:'时钟',files:'文件',browser:'浏览器',terminal:'终端',todo:'待办',calendar:'日历',settings:'设置'},
+  apps:['clock','calc','notes','paint','browser','todo','terminal','settings'],
+  cfg:{bar:'bottom',barSize:56,radius:18,icon:52,fontSize:13,dark:false,status:true,dock:['drawer','browser','store','files','settings'],widgets:['clock','tip'],transparency:.12}}
+];
+function gbtRomSummary(){ return ROM_DEFS.map(r=>({id:r.id,name:r.name,short:r.short,version:r.ver,icon:r.icon,
+  skin:r.skin,desc:r.desc,accent:r.accent,apps:r.apps.length,official:r.official,officialName:r.officialName})); }
+function gbtRomPkg(id){
+  const r=ROM_DEFS.find(x=>x.id===String(id||'')); if(!r) return null;
+  const o={accent:r.accent,bg:r.bg,fg:r.fg,sub:r.sub,card:r.card,radius:r.radius,font:r.font,
+    pkg:'cn.'+r.id,name:'',icon:''};
+  const apps=r.apps.map(k=>{ const a=Object.assign({},o,{name:r.names[k]||k}); return romApp(k,a); });
+  return {type:'rom',name:r.name,version:r.ver,framework:'android-like',skin:r.skin,short:r.short,
+    accent:r.accent,official:r.official,officialName:r.officialName,
+    cfg:Object.assign({},r.cfg,{wall:r.wall,accent:r.accent,skin:r.skin,
+      home:['browser','store','files','settings','maker','flash'],widgets:r.cfg.widgets,dock:r.cfg.dock}),
+    apps:apps};
+}
+function gbtRoms(res){ send(res,200,JSON.stringify({ok:true,roms:gbtRomSummary()})); }
+function gbtRom(res,b){
+  const p=gbtRomPkg(b&&b.id);
+  if(!p) return fail(res,new Error('没有这个系统模板'));
+  send(res,200,JSON.stringify({ok:true,item:{id:String(b.id),type:'rom',name:p.name,version:p.version,
+    desc:'官方模板 · '+p.apps.length+' 个真实可运行应用',by:'官方模板',at:0,size:JSON.stringify(p).length,payload:p}}));
+}
 /* ---------- 路由 ---------- */
 const server = http.createServer(async (req, res) => {
   cors(res);
@@ -1044,6 +1260,8 @@ const server = http.createServer(async (req, res) => {
     let body;
     try { body = await readJson(req, 6 * 1024 * 1024); } catch (e) { return fail(res, e); }
     try {
+      if (p === '/api/gbt/roms') return gbtRoms(res);
+      if (p === '/api/gbt/rom') return gbtRom(res, body);
       if (p === '/api/gbt/list') return gbtList(res, body);
       if (p === '/api/gbt/publish') return gbtPublish(res, body);
       if (p === '/api/gbt/unpublish') return gbtUnpublish(res, body);
