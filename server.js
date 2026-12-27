@@ -1188,8 +1188,8 @@ const ROM_DEFS=[
   names:{calc:'计算器',notes:'备忘录',paint:'画板',clock:'时钟',files:'文件管理',browser:'浏览器',terminal:'终端',todo:'待办',calendar:'日历',settings:'设置'},
   apps:['clock','calc','notes','files','browser','todo','calendar','paint'],
   cfg:{bar:'bottom',barSize:62,radius:22,icon:58,fontSize:12,dark:false,status:true,dock:['drawer','browser','files','store','settings'],widgets:['clock','tip'],transparency:.05}},
- {id:'win11',name:'Windows 11',short:'Windows',ver:'11 23H2',icon:'🪟',skin:'win11',
-  desc:'居中任务栏、云母质感、圆角窗口、开始菜单网格、三键窗口控制',accent:'#0067c0',
+ {id:'win11',name:'Microsoft Windows',short:'Windows',ver:'11 23H2',icon:'🪟',skin:'win11',
+  desc:'Windows 历代版本：95 / 98 / XP / 7 / 10 / 11，选版本一键刷入，任务栏、开始菜单、窗口样式随版本真实变化',accent:'#0067c0',
   wall:'linear-gradient(135deg,#0b2b5c 0%,#1a5fb4 35%,#3b8ee8 62%,#8ec5f5 100%)',
   bg:'#f3f6fb',fg:'#1b1b1f',sub:'#d6dce8',card:'#fff',radius:9,font:'"Segoe UI",system-ui,sans-serif',
   official:'https://www.microsoft.com/zh-cn/software-download/windows11',officialName:'微软官方 Windows 11 下载',
@@ -1229,25 +1229,138 @@ const ROM_DEFS=[
   apps:['clock','calc','notes','paint','browser','todo','terminal','settings'],
   cfg:{bar:'bottom',barSize:56,radius:18,icon:52,fontSize:13,dark:false,status:true,dock:['drawer','browser','store','files','settings'],widgets:['clock','tip'],transparency:.12}}
 ];
+/* ---------- 各机型的历史版本（一键刷机可选版本，每个版本刷完整机界面/应用/开机画面都不同） ---------- */
+function RV(id,ver,label,year,build,wall,accent,extra){ return Object.assign({id:id,ver:ver,label:label,year:year,build:build,wall:wall,accent:accent},extra||{}); }
+const W='https://www.microsoft.com/zh-cn/software-download/windows11';
+const ROM_REAL={
+  win11:{real:W,realName:'微软官方 Windows 11（正版安装镜像）',realDesc:'微软官方下载页，可获取正版 Windows 11 安装介质；微软 Windows 365 / Azure 虚拟桌面可直接在浏览器里用正版 Windows。'},
+  harmony:{real:'https://consumer.huawei.com/cn/harmonyos/',realName:'华为官方 HarmonyOS',realDesc:'华为消费者官方鸿蒙系统页与开发者联盟，正版鸿蒙需华为真机或官方开发者云。'},
+  hyperos:{real:'https://www.mi.com/',realName:'小米官方 HyperOS',realDesc:'小米官网与澎湃 OS 官方升级通道。'},
+  macos:{real:'https://www.apple.com.cn/macos/',realName:'Apple 官方 macOS',realDesc:'Apple 官方 macOS 页面与恢复安装。'},
+  android:{real:'https://source.android.com/',realName:'Android 官方 AOSP',realDesc:'Android 开源项目官方站。'},
+  gbtallui:{real:'',realName:'',realDesc:''}
+};
+const ROM_VERSIONS={
+ win11:[
+  RV('win95','95','Windows 95',1995,'4.00.950','linear-gradient(160deg,#008080,#0a6b6b 60%,#004d4d)','#000080',
+    {radius:0,barSize:40,icon:46,skinVer:'win95',dark:false,status:false,apps:['files','notes','calc','paint','browser','terminal','settings'],boot:'Starting Windows 95…'}),
+  RV('win98','98 SE','Windows 98 第二版',1999,'4.10.2222 A','linear-gradient(160deg,#0d5a8c,#1b7bb8 50%,#3aa0d8)','#1034a6',
+    {radius:0,barSize:40,icon:46,skinVer:'win95',dark:false,status:false,apps:['files','notes','calc','paint','browser','terminal','settings'],boot:'Starting Windows 98…'}),
+  RV('winxp','XP SP3','Windows XP',2001,'2600.xpsp.080413-2111','linear-gradient(180deg,#3a7bd5 0%,#78b7eb 54%,#58a83e 55%,#2b6b23 100%)','#245edb',
+    {radius:3,barSize:42,icon:48,skinVer:'xp',dark:false,status:false,apps:['files','notes','calc','paint','browser','terminal','todo','settings'],boot:'Microsoft Windows XP · 正在启动…'}),
+  RV('win7','7 SP1','Windows 7',2009,'7601.17514','linear-gradient(150deg,#0a1f44,#14508f 48%,#2e8bd8 78%,#8ec9f0)','#0072c6',
+    {radius:6,barSize:48,icon:50,skinVer:'win7',dark:false,status:false,apps:['files','notes','calc','paint','browser','terminal','calendar','settings'],boot:'Windows 7 · Starting Windows…'}),
+  RV('win10','10 22H2','Windows 10',2015,'19045.3693','linear-gradient(135deg,#08152e,#123f78 55%,#0078d4 100%)','#0078d4',
+    {radius:4,barSize:46,icon:50,skinVer:'win10',dark:true,status:false,apps:['files','notes','calc','paint','browser','terminal','todo','settings'],boot:'Windows 10 · 正在准备…'}),
+  RV('win11-23h2','11 23H2','Windows 11',2021,'22631.3155','linear-gradient(135deg,#0b2b5c 0%,#1a5fb4 35%,#3b8ee8 62%,#8ec5f5 100%)','#0067c0',
+    {radius:9,barSize:52,skinVer:'win11',dark:false,status:false,boot:'Windows 11 · 正在启动…'}),
+  RV('win11-24h2','11 24H2','Windows 11 24H2',2024,'26100.1742','linear-gradient(135deg,#071a3d,#16418f 42%,#4b8ff0 78%,#a9d3ff)','#005fb8',
+    {radius:11,barSize:54,skinVer:'win11',dark:false,status:false,apps:['files','notes','calc','paint','browser','terminal','todo','calendar','settings'],boot:'Windows 11 24H2 · 正在启动…'})
+ ],
+ harmony:[
+  RV('hmos1','1.0','HarmonyOS 1.0',2019,'1.0.0.108','linear-gradient(160deg,#05163f,#123a8c 60%,#2b62c9)','#0a59f7',
+    {radius:16,barSize:58,skinVer:'hm1',apps:['clock','calc','notes','files','browser','settings'],boot:'HarmonyOS 1.0 · 智慧屏系统启动'}),
+  RV('hmos2','2.0','HarmonyOS 2.0',2021,'2.0.0.216','linear-gradient(150deg,#0b1e5b,#3f4fae 45%,#b65a9e 76%,#f0a5a0)','#0a59f7',
+    {radius:20,barSize:60,skinVer:'hm2',apps:['clock','calc','notes','files','browser','todo','calendar','settings'],boot:'HarmonyOS 2.0 · 万物互联'}),
+  RV('hmos3','3.0','HarmonyOS 3.0',2022,'3.0.0.300','linear-gradient(150deg,#0b1e5b,#4b3fb5 42%,#c65b9e 74%,#f0a5a0)','#0a59f7',
+    {radius:22,barSize:62,skinVer:'hm3',apps:['clock','calc','notes','files','browser','todo','calendar','paint'],boot:'HarmonyOS 3.0 · 常用常新'}),
+  RV('hmos4','4.0','HarmonyOS 4.0',2023,'4.0.0.400','linear-gradient(150deg,#101a58,#4a3fb6 44%,#c65b9e 74%,#f4b0a0)','#3b6cff',
+    {radius:22,barSize:62,skinVer:'hm4',boot:'HarmonyOS 4.0 · 鸿蒙原生'}),
+  RV('hmos42','4.2','HarmonyOS 4.2',2024,'4.2.0.210','linear-gradient(150deg,#0b1e5b,#4b3fb5 42%,#c65b9e 74%,#f0a5a0)','#0a59f7',
+    {radius:22,barSize:62,skinVer:'hm4',boot:'HarmonyOS 4.2 · 正在启动'}),
+  RV('hmnext','NEXT 5.0','HarmonyOS NEXT',2024,'5.0.0.102','linear-gradient(155deg,#050f3d,#1d3ba8 45%,#6d5ce7 76%,#c7b8ff)','#4c6fff',
+    {radius:24,barSize:64,skinVer:'hmnext',apps:['clock','calc','notes','files','browser','todo','calendar','paint','settings'],boot:'HarmonyOS NEXT · 纯血鸿蒙启动'})
+ ],
+ hyperos:[
+  RV('hyper1','1.0','HyperOS 1.0',2023,'1.0.2.0','linear-gradient(160deg,#2b1436,#7c2d4f 45%,#e6653a 78%,#ffb26b)','#ff6900',
+    {radius:20,barSize:60,skinVer:'hyper1',boot:'Xiaomi HyperOS · 人车家全生态'}),
+  RV('hyper2','2.0','HyperOS 2.0',2024,'2.0.1.0','linear-gradient(160deg,#2b1436,#7c2d4f 45%,#e6653a 78%,#ffb26b)','#ff6900',
+    {radius:20,barSize:60,skinVer:'hyper2',boot:'Xiaomi HyperOS 2 · 正在启动'})
+ ],
+ macos:[
+  RV('mac13','Ventura 13','macOS Ventura',2022,'22A380','linear-gradient(150deg,#1b2a4a,#3b4f8c 40%,#b06a9b 72%,#f0a37c)','#0a84ff',
+    {skinVer:'mac13',boot:'macOS Ventura · Starting…'}),
+  RV('mac14','Sonoma 14','macOS Sonoma',2023,'23A344','linear-gradient(150deg,#1b2a4a,#3b4f8c 40%,#b06a9b 72%,#f0a37c)','#0a84ff',
+    {skinVer:'mac14',boot:'macOS Sonoma · Starting…'}),
+  RV('mac15','Sequoia 15','macOS Sequoia',2024,'24A335','linear-gradient(155deg,#101c3c,#2c468c 42%,#8d63b5 74%,#f0a37c)','#0a84ff',
+    {skinVer:'mac15',apps:['files','notes','calc','browser','terminal','calendar','todo','paint','settings'],boot:'macOS Sequoia · Starting…'})
+ ],
+ android:[
+  RV('and10','10','Android 10',2019,'QP1A.190711','linear-gradient(160deg,#152a4e,#2b5bb5 48%,#7aa8e8 78%,#c9e2ff)','#4285f4',
+    {radius:20,barSize:54,skinVer:'and10',boot:'Android 10 · Powered by Android'}),
+  RV('and11','11','Android 11',2020,'RQ2A.210505','linear-gradient(160deg,#152a4e,#2b5bb5 48%,#7aa8e8 78%,#c9e2ff)','#4285f4',
+    {radius:22,barSize:56,skinVer:'and11',boot:'Android 11 · Powered by Android'}),
+  RV('and12','12','Android 12',2021,'SP1A.210812','linear-gradient(160deg,#1b2352,#3f5bc4 48%,#8aa6e8 78%,#d9e6ff)','#3b62f6',
+    {radius:24,barSize:58,skinVer:'and12',boot:'Android 12 · Material You'}),
+  RV('and13','13','Android 13',2022,'TQ2A.230505','linear-gradient(160deg,#152a4e,#2b5bb5 48%,#7aa8e8 78%,#c9e2ff)','#4285f4',
+    {radius:26,barSize:58,skinVer:'and13',boot:'Android 13 · Powered by Android'}),
+  RV('and14','14','Android 14',2023,'UP1A.231005','linear-gradient(160deg,#152a4e,#2b5bb5 48%,#7aa8e8 78%,#c9e2ff)','#4285f4',
+    {radius:26,barSize:58,skinVer:'and14',boot:'Android 14 · Powered by Android'}),
+  RV('and15','15','Android 15',2024,'AP4A.240905','linear-gradient(160deg,#0e1f45,#3a62d0 48%,#8fb3f5 78%,#e2ecff)','#4285f4',
+    {radius:28,barSize:60,skinVer:'and15',apps:['clock','calc','notes','files','browser','todo','calendar','settings','terminal'],boot:'Android 15 · Powered by Android'})
+ ],
+ gbtallui:[
+  RV('gbt1','1.0','GBTAllui 原始系统',2026,'1.0.0','linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)','#34d399',
+    {skinVer:'gbt1',boot:'GBTAllui · 安卓式框架原始系统'}),
+  RV('gbt11','1.1','GBTAllui 1.1',2026,'1.1.0','linear-gradient(160deg,#062c3a,#0f6b6b 55%,#25a18a)','#22d3ee',
+    {skinVer:'gbt11',boot:'GBTAllui 1.1 · 正在启动'})
+ ]
+};
+function romVerList(r){ return (ROM_VERSIONS[r.id]||[]).map(v=>({id:v.id,ver:v.ver,label:v.label,year:v.year,build:v.build,skinVer:v.skinVer||r.skin})); }
 function gbtRomSummary(){ return ROM_DEFS.map(r=>({id:r.id,name:r.name,short:r.short,version:r.ver,icon:r.icon,
-  skin:r.skin,desc:r.desc,accent:r.accent,apps:r.apps.length,official:r.official,officialName:r.officialName})); }
-function gbtRomPkg(id){
+  skin:r.skin,desc:r.desc,accent:r.accent,apps:r.apps.length,official:r.official,officialName:r.officialName,
+  versions:romVerList(r),real:(ROM_REAL[r.id]||{}).real,realName:(ROM_REAL[r.id]||{}).realName,
+  realDesc:(ROM_REAL[r.id]||{}).realDesc})); }
+function gbtRomPkg(id,verId){
   const r=ROM_DEFS.find(x=>x.id===String(id||'')); if(!r) return null;
-  const o={accent:r.accent,bg:r.bg,fg:r.fg,sub:r.sub,card:r.card,radius:r.radius,font:r.font,
-    pkg:'cn.'+r.id,name:'',icon:''};
-  const apps=r.apps.map(k=>{ const a=Object.assign({},o,{name:r.names[k]||k}); return romApp(k,a); });
-  return {type:'rom',name:r.name,version:r.ver,framework:'android-like',skin:r.skin,short:r.short,
-    accent:r.accent,official:r.official,officialName:r.officialName,
-    cfg:Object.assign({},r.cfg,{wall:r.wall,accent:r.accent,skin:r.skin,
-      home:['browser','store','files','settings','maker','flash'],widgets:r.cfg.widgets,dock:r.cfg.dock}),
-    apps:apps};
+  const list=ROM_VERSIONS[r.id]||[], v=list.find(x=>x.id===String(verId||''))||list[0]||{};
+  const R=Object.assign({},r,v), names=Object.assign({},r.names,v.names||{}), apps=v.apps||r.apps||[];
+  const o={accent:R.accent,bg:R.bg,fg:R.fg,sub:R.sub,card:R.card,radius:R.radius,font:R.font,
+    pkg:'cn.'+r.id+'.'+(v.id||'base'),name:'',icon:''};
+  const over={};
+  ['radius','icon','barSize','bar'].forEach(k=>{ over[k]=v[k]!==undefined?v[k]:r.cfg[k]; });
+  over.dark=v.dark!==undefined?v.dark:r.cfg.dark;
+  over.status=v.status!==undefined?v.status:r.cfg.status;
+  const cfg=Object.assign({},r.cfg,v.cfg||{},over,{wall:R.wall,accent:R.accent,skin:r.skin,
+    skinVer:v.skinVer||r.skin,
+    home:['browser','store','files','settings','maker','flash'],
+    widgets:r.cfg.widgets,dock:r.cfg.dock});
+  const pack=apps.map(k=>{ const a=Object.assign({},o,{name:names[k]||k}); return romApp(k,a); });
+  const rl=ROM_REAL[r.id]||{};
+  return {type:'rom',name:v.sysName||v.label||r.name,version:v.ver||r.ver,verId:v.id||'',label:v.label||r.name,
+    year:v.year||'',build:v.build||'',boot:v.boot||('正在启动 '+r.name+'…'),
+    framework:'android-like',skin:r.skin,skinVer:v.skinVer||r.skin,short:r.short,
+    accent:R.accent,official:r.official,officialName:r.officialName,
+    real:v.real||rl.real||'',realName:v.realName||rl.realName||'',realDesc:v.realDesc||rl.realDesc||'',
+    cfg:cfg,apps:pack};
 }
 function gbtRoms(res){ send(res,200,JSON.stringify({ok:true,roms:gbtRomSummary()})); }
 function gbtRom(res,b){
-  const p=gbtRomPkg(b&&b.id);
-  if(!p) return fail(res,new Error('没有这个系统模板'));
-  send(res,200,JSON.stringify({ok:true,item:{id:String(b.id),type:'rom',name:p.name,version:p.version,
-    desc:'官方模板 · '+p.apps.length+' 个真实可运行应用',by:'官方模板',at:0,size:JSON.stringify(p).length,payload:p}}));
+  const p=gbtRomPkg(b&&b.id,b&&b.ver);
+  if(!p) return fail(res,new Error('没有这个机型/版本'));
+  send(res,200,JSON.stringify({ok:true,item:{id:String(b.id)+(b.ver?'@'+b.ver:''),type:'rom',name:p.name,version:p.version,
+    desc:'官方系统包 · '+p.apps.length+' 个真实可运行应用',by:'官方系统',at:0,size:JSON.stringify(p).length,payload:p}}));
+}
+/* ---------- 通用下载代理：浏览器里下载的安装包/网页可以真实装进系统 ---------- */
+async function gbtFetch(res,b){
+  let u=String((b&&b.url)||'').trim(); if(!/^https?:\/\//i.test(u)) u='https://'+u;
+  let x; try{ x=new URL(u); }catch(e){ return fail(res,new Error('网址格式不对')); }
+  const h=x.hostname.toLowerCase();
+  if(h==='localhost'||h==='0.0.0.0'||h==='::1'||/^127\.|^10\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\./.test(h))
+    return fail(res,new Error('不允许下载内网地址'));
+  try{
+    const r=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'follow',
+      headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
+        'Accept':'*/*'}});
+    if(!r.ok) return fail(res,new Error('目标返回 HTTP '+r.status));
+    const ct=(r.headers.get('content-type')||'').split(';')[0];
+    const buf=Buffer.from(await r.arrayBuffer());
+    if(buf.length>6*1024*1024) return fail(res,new Error('文件超过 6MB，请用外部打开'));
+    const name=(x.pathname.split('/').pop()||'download').slice(0,80);
+    const textOk=/^(text\/|application\/(json|javascript|x-javascript)|image\/svg)/i.test(ct)||/\.(html?|js|json|css|txt|md|csv|xml|gbapk|gbrom|gbui)$/i.test(name);
+    send(res,200,JSON.stringify({ok:true,url:r.url||u,name:name,type:ct||'application/octet-stream',
+      size:buf.length,text:textOk?buf.toString('utf8'):null,data:textOk?null:buf.toString('base64')}));
+  }catch(e){ fail(res,new Error('下载失败：'+errMsg(e))); }
 }
 /* ---------- 路由 ---------- */
 const server = http.createServer(async (req, res) => {
@@ -1269,6 +1382,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/gbt/store') return gbtStore(res);
       if (p === '/api/gbt/app') return gbtApp(res, body);
       if (p === '/api/gbt/web') return await gbtWeb(res, body);
+      if (p === '/api/gbt/fetch') return await gbtFetch(res, body);
       if (p === '/api/health') return send(res, 200, JSON.stringify({ ok: true, relay: true, mail: true, t: Date.now() }));
       if (p === '/api/chat') return await relayChat(req, res, body);
       if (p === '/api/mail/register') return mailRegister(res, body);

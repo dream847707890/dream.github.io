@@ -1167,3 +1167,59 @@ body.no-model-tag .msg-model,body.no-model-tag .chan-label,body.no-model-tag .re
   .gbt-roms{grid-template-columns:1fr}
   .sm-stats{grid-template-columns:repeat(2,1fr)}
 }
+
+/* ===== 一键刷机 · 历史版本 / 开机动画 / 官方正版入口 ===== */
+.gr-ver{display:flex;align-items:center;gap:6px;margin:8px 0 10px;flex-wrap:wrap}
+.gr-ver>span{font-size:10px;color:#64748b;white-space:nowrap}
+.gr-ver select{flex:1;min-width:120px;border:1px solid #e2e8f0;border-radius:8px;padding:5px 7px;font-size:10.5px;
+  background:#f8fafc;color:#0f172a;outline:none}
+.gr-ver select:focus{border-color:var(--ra,#7c3aed)}
+.gr-ver .gv-build{font-size:9.5px;color:#94a3b8;flex-basis:100%;font-family:monospace}
+.gw-tools{background:#eef2f7;border-bottom:1px solid #e2e8f0;flex-wrap:wrap}
+.gw-tools button{font-size:10.5px;padding:4px 8px}
+.gw-tools .gbt-hint{font-size:10px;color:#94a3b8;flex:1;text-align:right}
+.gbt-boot{display:none;position:absolute;inset:0;z-index:180;flex-direction:column;align-items:center;justify-content:center;
+  color:#fff;background:linear-gradient(155deg,#050b18,#0d1b33 55%,color-mix(in srgb,var(--gbAccent,#34d399) 45%,#0b1220));
+  gap:10px;text-align:center;font-family:system-ui,"PingFang SC",sans-serif;transition:opacity .4s}
+.gbt-boot.show{display:flex}
+.gb-logo{width:76px;height:76px;border-radius:20px;display:grid;place-items:center;font-size:34px;font-weight:700;
+  background:var(--gbAccent,#34d399);box-shadow:0 14px 50px rgba(0,0,0,.4);letter-spacing:-1px}
+.gb-name{font-size:17px;font-weight:600;margin-top:6px}
+.gb-bar{width:min(280px,70%);height:5px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:12px}
+.gb-bar i{display:block;height:100%;width:0;background:var(--gbAccent,#34d399);transition:width .2s}
+.gb-step{font-size:11px;opacity:.8}
+.gb-boot{font-size:12px;opacity:.9;margin-top:8px;font-family:monospace}
+.gb-build{font-size:10px;opacity:.5;font-family:monospace}
+.of-hero{display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;margin:6px 0 10px;
+  background:color-mix(in srgb,var(--ofc,#34d399) 12%,#fff);border:1px solid color-mix(in srgb,var(--ofc,#34d399) 30%,#fff)}
+.of-ico{width:48px;height:48px;border-radius:12px;background:var(--ofc,#34d399);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:700}
+.of-hero b{display:block;font-size:14px;color:#0f172a}.of-hero small{font-size:10.5px;color:#64748b}
+/* 历史版本差异：任务栏、窗口、图标随版本真正变化 */
+.desk.gbt[data-ver="win95"] .desk-taskbar{background:#c0c0c0;border-top:2px solid #fff;box-shadow:inset 0 2px #dfdfdf}
+.desk.gbt[data-ver="win95"] .desk-tb-items button{border-radius:0;background:#c0c0c0;border:2px outset #efefef;color:#000}
+.desk.gbt[data-ver="win95"] .dwin{border-radius:0;border:2px outset #e8e8e8;box-shadow:none}
+.desk.gbt[data-ver="win95"] .dwin .dw-head{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;border-radius:0}
+.desk.gbt[data-ver="win95"] .dw-ctl button{border-radius:0;border:2px outset #efefef;background:#c0c0c0;color:#000}
+.desk.gbt[data-ver="win95"] .gbt-icon .di{border-radius:0}
+.desk.gbt[data-ver="xp"] .desk-taskbar{background:linear-gradient(180deg,#3c81e8,#245edb);border-top:2px solid #5a9af5}
+.desk.gbt[data-ver="xp"] .desk-tb-items button{background:linear-gradient(180deg,#4a90ef,#245edb);border:1px solid #1b4bb0;color:#fff;border-radius:3px}
+.desk.gbt[data-ver="xp"] .dwin .dw-head{background:linear-gradient(180deg,#3d81e8,#245edb);color:#fff}
+.desk.gbt[data-ver="xp"] .dw-ctl button{border-radius:2px;background:#3d81e8;color:#fff}
+.desk.gbt[data-ver="win7"] .desk-taskbar{background:rgba(18,58,110,.72);backdrop-filter:blur(14px);border-top:1px solid rgba(255,255,255,.35)}
+.desk.gbt[data-ver="win7"] .desk-tb-items button{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.2)}
+.desk.gbt[data-ver="win7"] .dwin .dw-head{background:linear-gradient(180deg,#5aa0e8,#2b6fc0);color:#fff}
+.desk.gbt[data-ver="win10"] .desk-taskbar{background:#0d1117;border-top:1px solid #222}
+.desk.gbt[data-ver="win10"] .desk-tb-items button{background:#1b2029;color:#e6edf3;border-color:#2c3540;border-radius:2px}
+.desk.gbt[data-ver="win10"] .dwin .dw-head{background:#1b2029;color:#e6edf3}
+.desk.gbt[data-ver="win10"] .desk-startmenu{background:#151a22;color:#e6edf3}
+.desk.gbt[data-ver="win10"] .desk-startmenu .gd-grid button{background:#222a36;color:#e6edf3;border-color:#333e4d}
+.desk.gbt[data-ver="hmnext"] .desk-taskbar{background:rgba(20,28,90,.72);backdrop-filter:blur(22px)}
+.desk.gbt[data-ver="hmnext"] .desk-tb-items button{border-radius:16px;background:rgba(108,120,255,.2);color:#fff;border-color:rgba(255,255,255,.2)}
+.desk.gbt[data-ver="hmnext"] .gbt-icon .di{border-radius:26px}
+.desk.gbt[data-ver="and12"] .desk-taskbar{background:rgba(248,231,255,.8)}
+.desk.gbt[data-ver="and12"] .desk-tb-items button{background:rgba(147,90,220,.2);border-radius:20px}
+.desk.gbt[data-ver="mac15"] .desk-taskbar{background:rgba(255,255,255,.2);backdrop-filter:blur(30px)}
+@media(max-width:760px){
+  .gw-tools .gbt-hint{display:none}
+  .gb-logo{width:60px;height:60px;font-size:26px}
+}
