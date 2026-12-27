@@ -613,9 +613,9 @@ function logList(res,b){
   send(res,200,JSON.stringify({ok:true,items}));
 }
 
-/* ---------- 虚拟机实例状态：三台实例的服务端开机/关机记录 ---------- */
+/* ---------- 虚拟机实例状态：单台 GBTAllui 的服务端开机/关机记录 ---------- */
 const VM_FILE=path.join(ROOT,'data','vm.json');
-const VM_IDS=['win7','win10','win11'];
+const VM_IDS=['gbtallui'];
 let VDB={instances:{}};
 try{ VDB=Object.assign(VDB,JSON.parse(fs.readFileSync(VM_FILE,'utf8'))||{}); }catch(_){}
 if(!VDB.instances) VDB.instances={};
@@ -639,6 +639,7 @@ function vmBoot(res,b){
    真正的 Windows 虚拟机需要 CPU 虚拟化 + 系统镜像 + 授权，网页与本站的托管 Node 服务都没有这些能力。
    能自动化的部分全部自动化：服务端预置/记住真实远程桌面地址、生成一键装机脚本、网页自动接管并直入。 */
 const VM_ENV = {
+  gbtallui: String(process.env.VM_GBTALLUI_URL || '').trim(),
   win7:  String(process.env.VM_WIN7_URL || '').trim(),
   win10: String(process.env.VM_WIN10_URL || '').trim(),
   win11: String(process.env.VM_WIN11_URL || '').trim()
@@ -922,6 +923,116 @@ function autoChannels(res){
   }))}));
 }
 
+/* ---------- GBTAllui：安卓式框架的 UI / ROM / 安装包发布与下载中心 ----------
+   发布的是「界面配置包(ui)」「系统包/ROM(rom)」「应用安装包(apk)」，内容真实可用，
+   数据落盘 data/gbtallui.json，所有人共用一份清单。 */
+const GBT_FILE=path.join(ROOT,'data','gbtallui.json');
+let GDB={items:[]};
+try{ GDB=Object.assign(GDB,JSON.parse(fs.readFileSync(GBT_FILE,'utf8'))||{}); }catch(_){}
+if(!Array.isArray(GDB.items)) GDB.items=[];
+function gbtSave(){ try{ fs.mkdirSync(path.dirname(GBT_FILE),{recursive:true});
+  fs.writeFileSync(GBT_FILE,JSON.stringify(GDB)); }catch(e){ console.error('gbt save:',e.message); } }
+function gbtPublic(x){ return {id:x.id,type:x.type,name:x.name,by:x.by,at:x.at,desc:x.desc||'',version:x.version||'1.0',size:x.size||0}; }
+
+/* 下载中心内置应用：真正的 HTML/JS 应用包，安装后可在系统里运行 */
+const GBT_BUILTIN=[
+  {id:'calc',name:'计算器',icon:'🧮',version:'1.0',desc:'四则运算 + 键盘输入，标准安卓风格计算器',
+   payload:{package:'cn.gbtallui.calc',html:'<div class="scr" id="scr">0</div><div class="grid" id="g"></div>',
+     css:'body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui;height:100vh;display:flex;flex-direction:column}.scr{flex:1;display:flex;align-items:flex-end;justify-content:flex-end;padding:24px;font-size:38px;word-break:break-all}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px}.grid button{height:54px;border:0;border-radius:14px;background:#1e293b;color:#e2e8f0;font-size:19px}.grid button.op{background:#7c3aed;color:#fff}',
+     js:"var s='0',g=document.getElementById('g');['C','(',')','/','7','8','9','*','4','5','6','-','1','2','3','+','0','.','⌫','='].forEach(function(k){var b=document.createElement('button');b.textContent=k;if('(/)/*-+='.indexOf(k)>-1&&k!=='('&&k!==')')b.className='op';b.onclick=function(){var d=document.getElementById('scr');if(k==='C')s='0';else if(k==='⌫')s=s.length>1?s.slice(0,-1):'0';else if(k==='='){try{s=String(Function('return ('+s.replace(/×/g,'*').replace(/÷/g,'/')+')')())}catch(e){s='错误'}}else s=(s==='0'||s==='错误')?k:s+k;d.textContent=s};g.appendChild(b)});"}},
+  {id:'paint',name:'画板',icon:'🎨',version:'1.0',desc:'手指 / 鼠标画画，可调颜色和粗细，能导出 PNG',
+   payload:{package:'cn.gbtallui.paint',html:'<div class="bar"><input type="color" id="c" value="#7c3aed"><input type="range" id="w" min="1" max="30" value="6"><button id="clr">清空</button><button id="dl">下载 PNG</button></div><canvas id="cv"></canvas>',
+     css:'body{margin:0;background:#fff;font-family:system-ui;height:100vh;display:flex;flex-direction:column}.bar{display:flex;gap:8px;padding:8px;background:#f1f5f9;align-items:center}canvas{flex:1;width:100%;touch-action:none}button{border:0;border-radius:8px;padding:6px 10px;background:#7c3aed;color:#fff}',
+     js:"var cv=document.getElementById('cv'),x=cv.getContext('2d'),on=false;function size(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;x.lineCap='round';x.lineJoin='round'}size();addEventListener('resize',size);cv.onpointerdown=function(e){on=true;x.beginPath();x.moveTo(e.offsetX,e.offsetY)};cv.onpointermove=function(e){if(!on)return;x.strokeStyle=document.getElementById('c').value;x.lineWidth=+document.getElementById('w').value;x.lineTo(e.offsetX,e.offsetY);x.stroke()};addEventListener('pointerup',function(){on=false});document.getElementById('clr').onclick=function(){x.clearRect(0,0,cv.width,cv.height)};document.getElementById('dl').onclick=function(){var a=document.createElement('a');a.href=cv.toDataURL();a.download='GBTAllui-画板.png';a.click()};"}},
+  {id:'notes',name:'便签',icon:'📝',version:'1.0',desc:'本地保存的随手记，关掉再开内容还在',
+   payload:{package:'cn.gbtallui.notes',html:'<div class="bar"><b>📝 便签</b><span id="st">自动保存</span></div><textarea id="t" placeholder="写点什么…"></textarea>',
+     css:'body{margin:0;font-family:system-ui;background:#fffbeb;height:100vh;display:flex;flex-direction:column}.bar{padding:10px 14px;background:#fde68a;display:flex;justify-content:space-between;font-size:13px}span{color:#92400e;font-size:11px}textarea{flex:1;border:0;outline:none;background:transparent;padding:16px;font-size:15px;line-height:1.8;resize:none}',
+     js:"var t=document.getElementById('t'),k='gbtallui_note';t.value=localStorage.getItem(k)||'';t.oninput=function(){localStorage.setItem(k,t.value);document.getElementById('st').textContent='已保存 '+new Date().toLocaleTimeString()};"}},
+  {id:'timer',name:'计时器',icon:'⏱',version:'1.0',desc:'秒表 / 倒计时，可自定义分钟数',
+   payload:{package:'cn.gbtallui.timer',html:'<div class="v" id="v">00:00</div><div class="bar"><button id="st">开始</button><button id="rs">重置</button><input id="m" type="number" value="1" min="1"> 分钟 <button id="cd">倒计时</button></div>',
+     css:'body{margin:0;background:#0f172a;color:#fff;font-family:system-ui;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}.v{font-size:64px;font-variant-numeric:tabular-nums}.bar{display:flex;gap:8px;align-items:center;margin-top:20px;font-size:13px}button{border:0;border-radius:10px;padding:8px 14px;background:#7c3aed;color:#fff}input{width:60px;padding:6px;border-radius:8px;border:0}',
+     js:"var n=0,t=null,d=document.getElementById('v');function f(s){var m=Math.floor(s/60),q=s%60;return String(m).padStart(2,'0')+':'+String(q).padStart(2,'0')}d.textContent=f(0);function tick(){n++;d.textContent=f(n);if(n<=0)clearInterval(t)}document.getElementById('st').onclick=function(){if(t)return;t=setInterval(tick,1000)};document.getElementById('rs').onclick=function(){clearInterval(t);t=null;n=0;d.textContent=f(0)};document.getElementById('cd').onclick=function(){clearInterval(t);t=null;n=0;var end=Date.now()+(+document.getElementById('m').value||1)*60000;t=setInterval(function(){var left=Math.max(0,Math.round((end-Date.now())/1000));d.textContent=f(left);if(!left){clearInterval(t);t=null}},250)};"}},
+  {id:'md',name:'Markdown 预览',icon:'📄',version:'1.0',desc:'左边写 Markdown，右边实时预览',
+   payload:{package:'cn.gbtallui.md',html:'<div class="wrap"><textarea id="i" placeholder="# 标题"># GBTAllui\n\n这是一个**真正能运行**的应用包。</textarea><div id="o"></div></div>',
+     css:'body{margin:0;font-family:system-ui;height:100vh}.wrap{display:flex;height:100%}textarea{width:50%;border:0;border-right:1px solid #ddd;padding:16px;resize:none;font:14px/1.7 monospace}#o{width:50%;padding:16px;overflow:auto;line-height:1.8}#o pre{background:#f1f5f9;padding:10px;border-radius:8px;overflow:auto}',
+     js:"function r(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/^### (.*)$/gm,'<h3>$1</h3>').replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^# (.*)$/gm,'<h1>$1</h1>').replace(/\\*\\*(.*?)\\*\\*/g,'<b>$1</b>').replace(/`(.*?)`/g,'<code>$1</code>').replace(/^- (.*)$/gm,'<li>$1</li>').replace(/\\n/g,'<br>')}var i=document.getElementById('i');function go(){document.getElementById('o').innerHTML=r(i.value)}i.oninput=go;go();"}},
+  {id:'jsrun',name:'JS 运行器',icon:'›_',version:'1.0',desc:'写 JavaScript 当场运行，控制台输出直接可见',
+   payload:{package:'cn.gbtallui.jsrun',html:'<div class="bar"><b>›_ JS 运行器</b><button id="go">▶ 运行</button></div><textarea id="c">console.log("Hello GBTAllui");\nconsole.log(1+1);</textarea><pre id="o"></pre>',
+     css:'body{margin:0;background:#0b1220;color:#e2e8f0;font-family:system-ui;height:100vh;display:flex;flex-direction:column}.bar{padding:8px 12px;display:flex;justify-content:space-between;background:#111c33}button{border:0;border-radius:8px;padding:6px 14px;background:#7c3aed;color:#fff}textarea{flex:1;background:transparent;color:#a5f3fc;border:0;outline:none;padding:12px;font:13px/1.7 monospace;resize:none}pre{height:38%;margin:0;padding:12px;overflow:auto;background:#050a14;color:#86efac;font:12px/1.6 monospace;white-space:pre-wrap}',
+     js:"var o=document.getElementById('o');document.getElementById('go').onclick=function(){o.textContent='';var log=console.log;console.log=function(){o.textContent+=Array.from(arguments).map(function(a){return typeof a==='object'?JSON.stringify(a):String(a)}).join(' ')+'\\n'};try{Function(document.getElementById('c').value)()}catch(e){o.textContent+='错误：'+e.message}console.log=log};"}},
+  {id:'weather',name:'桌面时钟',icon:'🕒',version:'1.0',desc:'全屏时钟 + 日期，可当桌面小组件用',
+   payload:{package:'cn.gbtallui.clock',html:'<div class="t" id="t"></div><div class="d" id="d"></div>',
+     css:'body{margin:0;background:linear-gradient(135deg,#1e3a5f,#312e81);color:#fff;font-family:system-ui;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}.t{font-size:15vw;font-weight:200;font-variant-numeric:tabular-nums}.d{font-size:2.4vw;opacity:.7}',
+     js:"function go(){var d=new Date();document.getElementById('t').textContent=d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});document.getElementById('d').textContent=d.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}go();setInterval(go,1000);"}}
+];
+const GBT_APK_KEYS=['package','name','icon','version','html','css','js','permissions'];
+function gbtList(res,b){
+  const type=String((b&&b.type)||'').trim();
+  const mine=String((b&&b.by)||'').trim();
+  const it=GDB.items.filter(x=>x.public!==false||(mine&&x.by===mine))
+    .filter(x=>!type||x.type===type).slice().reverse().slice(0,200);
+  send(res,200,JSON.stringify({ok:true,items:it.map(gbtPublic),total:GDB.items.length}));
+}
+function gbtPublish(res,b){
+  const type=['ui','rom','apk'].includes(String(b.type))?String(b.type):'ui';
+  const name=String(b.name||'').trim().slice(0,60);
+  if(!name) return fail(res,new Error('请填名称'));
+  const payload=b.payload;
+  if(!payload||typeof payload!=='object'||Array.isArray(payload)) return fail(res,new Error('包内容格式不对'));
+  const size=JSON.stringify(payload).length;
+  if(size>900000) return fail(res,new Error('包太大（超过 900KB），请精简后再发布'));
+  const by=String(b.by||'guest').trim().slice(0,32)||'guest';
+  if(GDB.items.filter(x=>x.by===by).length>=60) return fail(res,new Error('每人最多发布 60 个包'));
+  const item={id:'g'+Date.now()+Math.random().toString(36).slice(2,6),type,name,by,
+    at:Date.now(),desc:String(b.desc||'').slice(0,160),version:String(b.version||'1.0').slice(0,20),
+    public:b.public!==false,size,payload};
+  GDB.items.push(item); if(GDB.items.length>800) GDB.items=GDB.items.slice(-800);
+  gbtSave();
+  send(res,200,JSON.stringify({ok:true,item:gbtPublic(item),public:item.public}));
+}
+function gbtUnpublish(res,b){
+  const id=String(b.id||''), by=String(b.by||'guest').slice(0,32);
+  const i=GDB.items.findIndex(x=>x.id===id);
+  if(i<0) return fail(res,new Error('找不到这个包'));
+  if(GDB.items[i].by!==by) return fail(res,new Error('只能下架自己发布的包'));
+  GDB.items.splice(i,1); gbtSave();
+  send(res,200,JSON.stringify({ok:true}));
+}
+function gbtInstall(res,b){
+  const x=GDB.items.find(q=>q.id===String(b.id||''));
+  if(!x) return fail(res,new Error('包不存在或已下架'));
+  send(res,200,JSON.stringify({ok:true,item:Object.assign(gbtPublic(x),{payload:x.payload})}));
+}
+function gbtStore(res){
+  send(res,200,JSON.stringify({ok:true,apps:GBT_BUILTIN.map(a=>({id:a.id,name:a.name,icon:a.icon,
+    version:a.version,desc:a.desc})),published:GDB.items.filter(x=>x.public!==false&&x.type==='apk').slice().reverse().slice(0,50).map(gbtPublic)}));
+}
+function gbtApp(res,b){
+  const a=GBT_BUILTIN.find(x=>x.id===String(b.id||''));
+  if(!a) return fail(res,new Error('内置应用不存在'));
+  send(res,200,JSON.stringify({ok:true,item:{id:a.id,name:a.name,icon:a.icon,version:a.version,desc:a.desc,payload:a.payload}}));
+}
+/* 站内网页代理：让系统浏览器真实打开网页（禁止内网 / 非 HTTP 协议） */
+async function gbtWeb(res,b){
+  let u=String((b&&b.url)||'').trim();
+  if(!u) return fail(res,new Error('请填网址'));
+  if(!/^https?:\/\//i.test(u)) u='https://'+u;
+  let x; try{ x=new URL(u); }catch(e){ return fail(res,new Error('网址格式不对')); }
+  const h=x.hostname.toLowerCase();
+  if(h==='localhost'||h==='0.0.0.0'||h==='::1'||/^127\.|^10\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\./.test(h))
+    return fail(res,new Error('不允许访问内网地址'));
+  try{
+    const r=await fetch(u,{signal:AbortSignal.timeout(12000),redirect:'follow',
+      headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
+        'Accept':'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8'}});
+    if(!r.ok) return fail(res,new Error('目标站点返回 HTTP '+r.status));
+    const ct=r.headers.get('content-type')||'';
+    if(ct&&!/html|text\/plain|xml/i.test(ct)) return fail(res,new Error('这个地址不是网页（'+ct+'），请用「外部打开」'));
+    let html=(await r.text()).slice(0,900000);
+    send(res,200,JSON.stringify({ok:true,url:r.url||u,html}));
+  }catch(e){ fail(res,new Error('打开失败：'+errMsg(e))); }
+}
+
 /* ---------- 路由 ---------- */
 const server = http.createServer(async (req, res) => {
   cors(res);
@@ -933,6 +1044,13 @@ const server = http.createServer(async (req, res) => {
     let body;
     try { body = await readJson(req, 6 * 1024 * 1024); } catch (e) { return fail(res, e); }
     try {
+      if (p === '/api/gbt/list') return gbtList(res, body);
+      if (p === '/api/gbt/publish') return gbtPublish(res, body);
+      if (p === '/api/gbt/unpublish') return gbtUnpublish(res, body);
+      if (p === '/api/gbt/install') return gbtInstall(res, body);
+      if (p === '/api/gbt/store') return gbtStore(res);
+      if (p === '/api/gbt/app') return gbtApp(res, body);
+      if (p === '/api/gbt/web') return await gbtWeb(res, body);
       if (p === '/api/health') return send(res, 200, JSON.stringify({ ok: true, relay: true, mail: true, t: Date.now() }));
       if (p === '/api/chat') return await relayChat(req, res, body);
       if (p === '/api/mail/register') return mailRegister(res, body);
