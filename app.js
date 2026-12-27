@@ -575,10 +575,15 @@ function msgHTML(m,idx){
         (isUser?'':'<button onclick="regen('+idx+')" title="重新生成">↻</button>')+
       '</span></div>'+content+'</div></div>';
 }
+/* 长对话只渲染最近若干条，避免一次性解析全部 Markdown 卡住主线程（移动端尤其明显） */
+let MSG_LIMIT=(window.matchMedia&&matchMedia('(max-width:820px)').matches)?40:120;
+window.loadMoreMsgs=function(){ MSG_LIMIT+=80; renderMessages(); };
 function renderMessages(){
   const c=chat(); const box=$('messages');
   $('welcome').style.display=c.msgs.length?'none':'block';
-  box.innerHTML=c.msgs.map((m,i)=>msgHTML(m,i)).join('');
+  const total=c.msgs.length, start=Math.max(0,total-MSG_LIMIT);
+  const more=start>0?'<button class="msg-load-more" onclick="loadMoreMsgs()">↑ 显示更早的 '+start+' 条消息</button>':'';
+  box.innerHTML=more+c.msgs.slice(start).map((m,i)=>msgHTML(m,i+start)).join('');
   $('chatArea').scrollTop=$('chatArea').scrollHeight;
   const all=c.msgs.map(m=>m.text||'').join('');
   const m=byId(S.model);
@@ -1517,3 +1522,48 @@ $('keyChanClear').onclick=clearAllKeys;
 $('chanPicker').onchange=e=>{ S.autoChan=e.target.value; save(); renderChanPicker(); renderChan();
   $('chanHint').textContent+=' · 发消息即走这个通道'; };
 $('autoChanBtn').onclick=autoConfigure;
+
+/* ===== 移动端软键盘适配：修复唤起慢 / 唤不出来 / 输入框被键盘盖住 ===== */
+(function(){
+  const ta=document.getElementById('input'), app=document.querySelector('.app');
+  if(!ta||!app) return;
+  const mobile=(window.matchMedia&&matchMedia('(max-width:820px)').matches)||
+    /Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(navigator.userAgent);
+  if(!mobile) return;
+  const vv=window.visualViewport;
+  let baseH=vv?vv.height:window.innerHeight, raf=0, kbH=0;
+  /* 手机端固定侧栏默认收起，否则会盖住输入框：点不到自然唤不出键盘 */
+  const sb=document.getElementById('sidebar');
+  if(sb&&window.innerWidth<=820) sb.classList.add('collapsed');
+  const main=document.querySelector('.main');
+  if(main&&sb) main.addEventListener('click',e=>{
+    if(window.innerWidth<=820&&!e.target.closest('#mobileMenu')&&!sb.classList.contains('collapsed')) sb.classList.add('collapsed');
+  });
+  function apply(){
+    raf=0;
+    const h=vv?vv.height:window.innerHeight;
+    const off=vv?(vv.offsetTop||0):0;
+    if(!document.body.classList.contains('kb-open')&&h>baseH) baseH=h;
+    const gap=Math.max(0,baseH-h-off);
+    const open=(document.activeElement===ta)&&gap>100;
+    kbH=open?gap:0;
+    app.style.height=h+'px';
+    document.documentElement.style.setProperty('--kbH',kbH+'px');
+    document.body.classList.toggle('kb-open',open);
+    if(open){ try{ ta.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(_){ } }
+  }
+  function sched(){ if(!raf) raf=requestAnimationFrame(apply); }
+  if(vv){ vv.addEventListener('resize',sched); vv.addEventListener('scroll',sched); }
+  window.addEventListener('resize',sched);
+  window.addEventListener('orientationchange',()=>setTimeout(()=>{ baseH=vv?vv.height:window.innerHeight; sched(); },250));
+  document.addEventListener('focusin',()=>{ sched(); setTimeout(sched,150); setTimeout(sched,400); });
+  document.addEventListener('focusout',()=>setTimeout(sched,200));
+  /* 在真实点击手势里补一次 focus，微信 / WebView 才会可靠弹出软键盘 */
+  const composer=document.querySelector('.composer');
+  if(composer) composer.addEventListener('click',function(e){
+    if(e.target.closest('button,select,a,input,.attach-menu,.attach-bar')) return;
+    if(document.activeElement!==ta){ try{ ta.focus({preventScroll:true}); }catch(_){ ta.focus(); } }
+  },true);
+  apply();
+  window.KB={ get open(){ return document.body.classList.contains('kb-open'); }, get height(){ return kbH; } };
+})();

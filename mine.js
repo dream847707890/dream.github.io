@@ -253,7 +253,7 @@ function uSettings(){
     applySettings();
     try{ S.model=USET.model; LS.set('model',USET.model); S.effort=USET.effort; LS.set('effort',USET.effort);
       const el=$('effortLabel'); if(el) el.textContent=USET.effort; if(typeof renderAll==='function') renderAll(); }catch(_){}
-    $('sidebar').classList.toggle('collapsed',!USET.sideOpen);
+    $('sidebar').classList.toggle('collapsed',!USET.sideOpen||window.innerWidth<=820);
     const dot=$('mineDot'); if(dot) dot.textContent=(typeof uLogged==='function'&&uLogged())?'●':'';
   };
   ids.forEach(id=>$(id).onchange=upd);

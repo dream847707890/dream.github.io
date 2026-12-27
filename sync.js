@@ -42,7 +42,20 @@ function applyChats(list,active){
   S.chats=list.length?list:[{id:uid(),title:'新对话',msgs:[],created:Date.now()}];
   S.active=(active&&S.chats.some(c=>c.id===active))?active:S.chats[0].id;
   LS.set('chats',S.chats); LS.set('active',S.active);
-  if(typeof renderAll==='function') renderAll();
+  renderWhenIdle();
+}
+/* 打字 / 软键盘弹出期间不做全量重绘，避免抢主线程导致键盘唤起慢 */
+function typingNow(){
+  const a=document.activeElement;
+  return !!(window.KB&&KB.open)||!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||''));
+}
+function renderWhenIdle(){
+  if(!(window.KB&&KB.open)){ if(typeof renderAll==='function') renderAll(); return; }
+  let n=0;
+  const t=setInterval(()=>{
+    n++;
+    if(!(window.KB&&KB.open)||n>20){ clearInterval(t); if(typeof renderAll==='function') renderAll(); }
+  },300);
 }
 function guestSave(){ LS.set('guest_chats',S.chats); LS.set('guest_active',S.active); }
 function guestGet(){ const c=LS.get('guest_chats',null); return Array.isArray(c)&&c.length?c:null; }
@@ -92,10 +105,13 @@ async function syncAttach(token){
   }catch(e){ console.warn('sync attach:',e.message); toast('账号同步暂不可用，本机会话不受影响'); }
   finally{ SYNC.busy=false; }
   clearInterval(SYNC.timer);
-  SYNC.timer=setInterval(()=>{ if(document.visibilityState!=='hidden') syncPull(false); },30000);
+  SYNC.timer=setInterval(()=>{ if(document.visibilityState!=='hidden'&&!typingNow()) syncPull(false); },30000);
   window.addEventListener('focus',syncOnFocus);
 }
-function syncOnFocus(){ if(SYNC.token) syncPull(false); }
+function syncOnFocus(){
+  if(!SYNC.token||typingNow()) return;
+  setTimeout(()=>{ if(!typingNow()) syncPull(false); },600);
+}
 async function syncDetach(){
   const had=!!SYNC.token;
   clearInterval(SYNC.timer); window.removeEventListener('focus',syncOnFocus);

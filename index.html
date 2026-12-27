@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>GPT All · 全版本免费工作台</title>
 <script src="bridge.js"></script>
 <link rel="stylesheet" href="style.css">
@@ -81,7 +81,7 @@
     <footer class="composer-wrap">
       <div class="composer">
         <div class="attach-bar" id="attachBar"></div>
-        <textarea id="input" rows="1" placeholder="给 GPT All 发消息…  / 唤出提示词库"></textarea>
+        <textarea id="input" rows="1" placeholder="给 GPT All 发消息…  / 唤出提示词库" inputmode="text" enterkeyhint="send" autocapitalize="sentences" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
         <div class="composer-tools">
           <div class="tools-left">
             <button class="tool-btn plus" id="attachBtn" title="添加图片 / PPT / 视频 / 任务">＋</button>
@@ -472,16 +472,16 @@
 
 <div class="toast" id="devToast"></div>
 
-<script src="vendor/ocr/tesseract.min.js"></script>
-<script src="app.js"></script>
-<script src="device.js"></script>
-<script src="browser.js"></script>
-<script src="mail.js"></script>
-<script src="mine.js"></script>
-<script src="attach.js"></script>
-<script src="modes.js"></script>
-<script src="video2.js"></script>
-<script src="extcenter.js"></script>
-<script src="sync.js"></script>
+<script defer src="vendor/ocr/tesseract.min.js"></script>
+<script defer src="app.js"></script>
+<script defer src="device.js"></script>
+<script defer src="browser.js"></script>
+<script defer src="mail.js"></script>
+<script defer src="mine.js"></script>
+<script defer src="attach.js"></script>
+<script defer src="modes.js"></script>
+<script defer src="video2.js"></script>
+<script defer src="extcenter.js"></script>
+<script defer src="sync.js"></script>
 </body>
 </html>
