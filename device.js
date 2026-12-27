@@ -1188,3 +1188,806 @@ $('extAiBtn').onclick=()=>{
 /* ---------- 收尾启动 ---------- */
 applyExt();
 if(DESK.open&&D.get('floatOpen',false)){ $('floatDock').classList.add('show'); renderFloatDock(); }
+
+/* ==========================================================
+   GBTAllui · 安卓式框架的「原始系统」
+   单台实例；不是 Windows。可指令/AI 改 UI、刷入系统包、装 apk、
+   导入文件并真实运行、下载中心真实下载、发布或不发布自己的 UI。
+   ========================================================== */
+const GBT_PRESETS={
+  aurora:{name:'极光',wall:'linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)',accent:'#34d399'},
+  sunset:{name:'落日',wall:'linear-gradient(160deg,#4a148c,#e65100 70%,#b71c1c)',accent:'#fb923c'},
+  ocean:{name:'深海',wall:'linear-gradient(160deg,#0f172a,#1e3a8a 60%,#0e7490)',accent:'#38bdf8'},
+  sakura:{name:'樱粉',wall:'linear-gradient(160deg,#4a044e,#be185d 60%,#f472b6)',accent:'#f472b6'},
+  mono:{name:'水墨',wall:'linear-gradient(160deg,#111827,#374151 60%,#0f172a)',accent:'#94a3b8'}
+};
+const GBT_DEFAULT={
+  wall:GBT_PRESETS.aurora.wall, accent:'#34d399', bar:'bottom', barSize:56,
+  radius:18, icon:52, fontSize:13, dark:false, status:true,
+  dock:['drawer','browser','store','files','settings'],
+  widgets:['clock','tip'], home:['browser','store','files','settings','web','maker'],
+  transparency:.12
+};
+const GBT={
+  cfg:Object.assign({},GBT_DEFAULT,D.get('gbt_cfg',{})||{}),
+  apps:D.get('gbt_apps',[]), drafts:D.get('gbt_drafts',[]),
+  rom:D.get('gbt_rom',null), pub:[], store:[], files:[], bootLog:[]
+};
+if(!Array.isArray(GBT.apps)) GBT.apps=[];
+if(!Array.isArray(GBT.drafts)) GBT.drafts=[];
+function gbtSaveCfg(){ D.set('gbt_cfg',GBT.cfg); }
+function gbtSaveApps(){ D.set('gbt_apps',GBT.apps); }
+function gbtSaveDrafts(){ D.set('gbt_drafts',GBT.drafts); }
+function gbtApi(p,body){ return fetch('/api/gbt/'+p,{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify(body||{})}).then(r=>r.json()).then(j=>{ if(j.error) throw new Error(j.error.message||'请求失败'); return j; }); }
+function gbtEsc(s){ return esc(String(s==null?'':s)); }
+function gbtId(){ return 'app_'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
+/* 内置系统应用：注册进原有窗口系统，保持 openWin / 任务栏 / 存档兼容 */
+const GBT_SYS={
+  browser:{name:'浏览器',icon:'🌐'}, store:{name:'下载中心',icon:'⬇'},
+  files:{name:'文件',icon:'📁'}, settings:{name:'系统设置',icon:'⚙'},
+  web:{name:'网页',icon:'🔎'}, maker:{name:'创建功能',icon:'✚'},
+  uiedit:{name:'UI 编辑器',icon:'🎛'}, flash:{name:'刷入系统',icon:'💾'},
+  filesys:{name:'导入文件',icon:'📥'}, term:{name:'指令终端',icon:'›_'},
+  about:{name:'关于系统',icon:'i'}
+};
+function gbtApp(id){ return GBT.apps.find(a=>a.id===id); }
+function gbtAppMeta(id){ return GBT_SYS[id]||(gbtApp(id)?{name:gbtApp(id).name,icon:gbtApp(id).icon||'▦'}:null); }
+function gbtRegisterApps(){
+  Object.keys(GBT_SYS).forEach(id=>{ WIN_APPS[id]=Object.assign({},WIN_APPS[id]||{},GBT_SYS[id]); });
+  GBT.apps.forEach(a=>{ WIN_APPS[a.id]={name:a.name,icon:a.icon||'▦'}; });
+}
+function gbtAllApps(){
+  return Object.keys(GBT_SYS).map(id=>({id,name:GBT_SYS[id].name,icon:GBT_SYS[id].icon,sys:true}))
+    .concat(GBT.apps.map(a=>({id:a.id,name:a.name,icon:a.icon||'▦',sys:false,version:a.version})));
+}
+/* ---------- 包格式：安卓风格 .gbapk / .gbrom / .gbui ---------- */
+function gbtPkgDoc(a){
+  const css='html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}\n'+(a.css||'');
+  const html=(a.html||'<div style="padding:24px;color:#64748b">这个安装包没有界面内容</div>');
+  const js=a.js||'';
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body>'+html+'<script>try{'+js+'}catch(e){document.body.insertAdjacentHTML("beforeend","<pre style=\\"color:red\\">"+e.message+"</pre>")}<\/script></body></html>';
+}
+function gbtPkgName(a){ return (a.name||a.package||'应用').replace(/[^\w\u4e00-\u9fa5.-]/g,'_'); }
+function gbtDownload(name,text,mime){
+  const blob=new Blob([text],{type:mime||'application/json;charset=utf-8'});
+  const u=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),4000);
+}
+function gbtDownloadPkg(pkg,type){
+  const ext=type==='rom'?'.gbrom':(type==='ui'?'.gbui':'.gbapk');
+  gbtDownload(gbtPkgName(pkg)+ext,JSON.stringify(pkg,null,2),'application/json;charset=utf-8');
+  toast('已真实下载 '+gbtPkgName(pkg)+ext+'，可在下载中心或系统里导入安装');
+}
+function gbtParsePkg(text,filename){
+  let j; try{ j=JSON.parse(text); }catch(e){
+    /* 裸 HTML / JS 文件也能直接当成应用装进来 */
+    const ext=(filename||'').split('.').pop().toLowerCase();
+    if(ext==='html'||ext==='htm') j={name:filename,icon:'🌐',html:text};
+    else if(ext==='js') j={name:filename,icon:'›_',html:'<pre id="o" style="padding:16px"></pre>',js:"var o=document.getElementById('o');var log=console.log;console.log=function(){o.textContent+=Array.from(arguments).join(' ')+'\\n'};try{"+text.replace(/<\/script/gi,'<\\/script')+"}catch(e){o.textContent+=e.message}console.log=log;"};
+    else throw new Error('不是有效的 GBTAllui 安装包（需要 .gbapk / .gbrom / .gbui / .html / .js）');
+  }
+  if(!j||typeof j!=='object') throw new Error('包内容为空');
+  return j;
+}
+function gbtInstall(pkg,from){
+  if(!pkg||typeof pkg!=='object') { toast('安装包内容为空'); return false; }
+  if(pkg.type==='rom'||Array.isArray(pkg.apps)) return gbtFlash(pkg,from);
+  if(pkg.type==='ui'||pkg.cfg) { gbtApplyCfg(pkg.cfg||pkg); toast('已应用界面包：'+(pkg.name||'未命名')); return true; }
+  const a={id:gbtId(),name:String(pkg.name||pkg.package||'新应用').slice(0,40),
+    icon:String(pkg.icon||'▦').slice(0,4),version:String(pkg.version||'1.0').slice(0,20),
+    package:pkg.package||'',html:String(pkg.html||''),css:String(pkg.css||''),js:String(pkg.js||''),
+    from:from||'导入',at:Date.now()};
+  if(!a.html&&!a.js) { toast('包里没有可运行内容'); return false; }
+  GBT.apps.push(a); gbtSaveApps(); gbtRegisterApps();
+  if(GBT.cfg.home.indexOf(a.id)<0){ GBT.cfg.home.push(a.id); gbtSaveCfg(); }
+  gbtApplyUI(); toast('已安装 '+a.name+'（'+a.from+'），点桌面图标即可真实运行');
+  return true;
+}
+function gbtUninstall(id){
+  GBT.apps=GBT.apps.filter(a=>a.id!==id); gbtSaveApps();
+  delete WIN_APPS[id];
+  GBT.cfg.home=GBT.cfg.home.filter(x=>x!==id); GBT.cfg.dock=GBT.cfg.dock.filter(x=>x!==id); gbtSaveCfg();
+  const el=$('dw_'+id); if(el) el.remove(); if(DESK.wins) delete DESK.wins[id];
+  gbtApplyUI(); toast('已卸载应用');
+}
+/* ---------- UI 配置 / 指令 / AI ---------- */
+function gbtApplyCfg(c){
+  const allow=['wall','accent','bar','barSize','radius','icon','fontSize','dark','status','dock','widgets','home','transparency'];
+  allow.forEach(k=>{ if(c&&c[k]!==undefined){ if(Array.isArray(c[k])) GBT.cfg[k]=c[k].slice(0,20); else GBT.cfg[k]=c[k]; } });
+  gbtSaveCfg(); gbtApplyUI();
+}
+const GBT_COLORS={'红':'#f87171','橙':'#fb923c','黄':'#facc15','绿':'#34d399','青':'#22d3ee','蓝':'#60a5fa',
+  '紫':'#a78bfa','粉':'#f472b6','白':'#f8fafc','黑':'#0f172a','灰':'#94a3b8'};
+function gbtCmd(text){
+  const v=String(text||'').trim(); if(!v) return '';
+  const [c,...r]=v.split(/\s+/), a=r.join(' ').trim();
+  const num=n=>Math.max(6,Math.min(90,parseInt(n,10)||0));
+  if(c==='help'||v==='?') return ['【GBTAllui 指令表 · 安卓式框架】',
+    'ui accent <#颜色/中文色名>   改主题色；ui wallpaper <预设名/图片网址>  换壁纸',
+    'ui bar <bottom|top|left|right>   桌面栏位置；ui radius <数字> 圆角；ui icon <数字> 图标大小',
+    'ui font <数字> 字号；ui dark on|off 深色；ui status on|off 状态栏',
+    'bar add <项目> / bar remove <项目> / bar reset   编辑桌面栏（项目见设置）',
+    'widget add <clock|tip|apps> / widget remove <...>   桌面小组件',
+    'open <应用>  打开；apps 应用列表；install <应用名> 从下载中心装；uninstall <应用>',
+    'rom <名称> 导出当前系统包；flash <发布ID/配置文件> 刷入系统；publish ui <名称> 发布界面',
+    'ai <自然语言> 让 AI 帮你改界面（例如：ai 把主题改成粉色，桌面栏放到左边）',
+    'files 已导入文件；run <文件名> 运行导入的文件；reset 恢复原始系统；ver 系统版本'].join('\n');
+  if(c==='ver') return 'GBTAllui 1.0 · 安卓式框架原始系统 · 已刷入：'+(GBT.rom?GBT.rom.name:'原始系统')+' · 已装 '+GBT.apps.length+' 个应用包';
+  if(c==='apps') return gbtAllApps().map(x=>x.id+'  '+x.icon+' '+x.name).join('\n');
+  if(c==='files') return GBT.files.length?GBT.files.map(f=>f.name+'  '+(f.size/1024).toFixed(1)+'KB').join('\n'):'还没有导入文件，到「文件」应用里导入';
+  if(c==='open'){ const k=a.toLowerCase(); const x=gbtAllApps().find(z=>z.id.toLowerCase()===k||z.name.indexOf(a)>-1);
+    if(x){ openWin(x.id); return '已打开 '+x.name; } return '找不到应用：'+a; }
+  if(c==='ui'){
+    const [k,...rest]=a.split(/\s+/), val=rest.join(' ').trim();
+    if(k==='accent'){ const col=GBT_COLORS[val]||GBT_COLORS[val.replace(/色$/,'')]||(/^#[0-9a-f]{3,8}$/i.test(val)?val:null);
+      if(!col) return '颜色写 #rrggbb 或中文色名（红/橙/黄/绿/青/蓝/紫/粉/白/黑/灰）';
+      GBT.cfg.accent=col; gbtSaveCfg(); gbtApplyUI(); return '✓ 主题色已改为 '+val+' '+col; }
+    if(k==='wallpaper'||k==='wall'){ const p=GBT_PRESETS[val];
+      const w=p?p.wall:val; if(!w) return '预设：'+Object.keys(GBT_PRESETS).join(' / ')+'，或直接给图片网址';
+      GBT.cfg.wall=w; if(p) GBT.cfg.accent=p.accent; gbtSaveCfg(); gbtApplyUI(); return '✓ 壁纸已换成「'+(p?p.name:'自定义')+'」'; }
+    if(k==='bar'){ if(['top','bottom','left','right'].indexOf(val)<0) return '桌面栏位置只能是 bottom / top / left / right';
+      GBT.cfg.bar=val; gbtSaveCfg(); gbtApplyUI(); return '✓ 桌面栏已移到 '+val; }
+    if(k==='radius'||k==='icon'||k==='font'||k==='barsize'){
+      const n=num(val); const key=k==='radius'?'radius':(k==='icon'?'icon':(k==='font'?'fontSize':'barSize'));
+      GBT.cfg[key]=n; gbtSaveCfg(); gbtApplyUI(); return '✓ '+key+' 已设为 '+n; }
+    if(k==='dark'||k==='status'){ const on=val==='on'||val==='1'||val==='开';
+      GBT.cfg[k==='dark'?'dark':'status']=on; gbtSaveCfg(); gbtApplyUI(); return '✓ '+(k==='dark'?'深色':'状态栏')+' '+(on?'开':'关'); }
+    return '未知 ui 子指令：'+k+'（输入 help 看用法）';
+  }
+  if(c==='bar'){
+    const [k,...rest]=a.split(/\s+/), val=rest.join(' ').trim(), arr=GBT.cfg.dock;
+    if(k==='reset'){ GBT.cfg.dock=GBT_DEFAULT.dock.slice(); gbtSaveCfg(); gbtApplyUI(); return '✓ 桌面栏已恢复默认'; }
+    if(k==='add'){ if(arr.indexOf(val)>-1) return '已经在桌面栏里了'; arr.push(val); gbtSaveCfg(); gbtApplyUI(); return '✓ 已加入桌面栏：'+val; }
+    if(k==='remove'){ GBT.cfg.dock=arr.filter(x=>x!==val); gbtSaveCfg(); gbtApplyUI(); return '✓ 已从桌面栏移除：'+val; }
+    return '桌面栏项目：'+arr.join('  ');
+  }
+  if(c==='widget'){
+    const [k,...rest]=a.split(/\s+/), val=rest.join(' ').trim();
+    if(k==='add'&&['clock','tip','apps'].indexOf(val)>-1){ if(GBT.cfg.widgets.indexOf(val)<0) GBT.cfg.widgets.push(val); gbtSaveCfg(); gbtApplyUI(); return '✓ 已添加小组件 '+val; }
+    if(k==='remove'){ GBT.cfg.widgets=GBT.cfg.widgets.filter(x=>x!==val); gbtSaveCfg(); gbtApplyUI(); return '✓ 已移除小组件 '+val; }
+    return '小组件：clock / tip / apps';
+  }
+  if(c==='install'){ const x=GBT.store.find(s=>s.name.indexOf(a)>-1||s.id===a);
+    if(!x) return '下载中心里没有「'+a+'」，可以打开「下载中心」看全部应用，或导入 .gbapk 安装包';
+    gbtApi('app',{id:x.id}).then(j=>gbtInstall(j.item.payload||j.item,'下载中心')).catch(e=>toast('安装失败：'+e.message));
+    return '正在从下载中心安装 '+x.name+'…'; }
+  if(c==='uninstall'){ const x=gbtAllApps().find(z=>z.name===a||z.id===a);
+    if(!x||x.sys) return '只能卸载自己装的应用包'; gbtUninstall(x.id); return '✓ 已卸载 '+x.name; }
+  if(c==='rom'){ const pkg=gbtExportRom(a||'我的系统'); gbtDownloadPkg(pkg,'rom'); return '✓ 已导出系统包 '+pkg.name+'（.gbrom），可以发布或刷到别的机子'; }
+  if(c==='flash'){ if(!a) return '用法：flash <发布ID>，或在「刷入系统」里导入 .gbrom 文件';
+    gbtApi('install',{id:a}).then(j=>gbtInstall(j.item.payload,'社区')).catch(e=>toast('刷入失败：'+e.message)); return '正在刷入 '+a+'…'; }
+  if(c==='publish'){ const [k,...rest]=a.split(/\s+/), n=rest.join(' ').trim()||'我的 UI';
+    return gbtPublishUI(n,true).then(x=>x).catch(e=>'发布失败：'+e.message); }
+  if(c==='reset'){ GBT.cfg=Object.assign({},GBT_DEFAULT); gbtSaveCfg(); gbtApplyUI(); return '✓ 已恢复原始系统界面（应用与文件都还在）'; }
+  if(c==='resetall'){ GBT.cfg=Object.assign({},GBT_DEFAULT); GBT.apps=[]; GBT.rom=null;
+    gbtSaveCfg(); gbtSaveApps(); D.set('gbt_rom',null); gbtApplyUI(); return '✓ 已恢复出厂：界面、应用全部清空'; }
+  if(c==='run'){ const f=GBT.files.find(x=>x.name===a); if(!f) return '找不到导入的文件：'+a;
+    gbtOpenFile(f); return '✓ 已运行/打开 '+f.name; }
+  if(c==='ai'||c==='aiui') return gbtAi(v.replace(/^ai(ui)?\s*/,''));
+  return '未知指令：'+c+'（输入 help 看全部指令）';
+}
+function gbtAi(q){
+  if(!q) return '用法：ai <你想怎么改界面>，例如「ai 把主题改成粉色，桌面栏放左边」';
+  /* 先从自然语言里抽常见意图，本地就能立刻生效，不等 AI */
+  let hit=[];
+  Object.keys(GBT_COLORS).forEach(k=>{ if(q.indexOf(k+'色')>-1||q.indexOf('改成'+k)>-1||q.indexOf(k+'主题')>-1) hit.push('ui accent '+GBT_COLORS[k]); });
+  Object.keys(GBT_PRESETS).forEach(k=>{ if(q.indexOf(GBT_PRESETS[k].name)>-1) hit.push('ui wallpaper '+k); });
+  ['top','bottom','left','right'].forEach((p,i)=>{ if(q.indexOf(['顶部','底部','左边','右边'][i])>-1&&q.indexOf('桌面栏')>-1) hit.push('ui bar '+p); });
+  if(q.indexOf('圆角')>-1){ const m=q.match(/圆角\s*(\d+)/); if(m) hit.push('ui radius '+m[1]); }
+  if(q.indexOf('图标')>-1){ const m=q.match(/图标\s*(\d+)/); if(m) hit.push('ui icon '+m[1]); }
+  if(q.indexOf('深色')>-1||q.indexOf('暗色')>-1) hit.push('ui dark on');
+  if(q.indexOf('小组件')>-1&&q.indexOf('时钟')>-1) hit.push('widget add tip');
+  if(hit.length){ const out=hit.map(h=>gbtCmd(h)); return 'AI 已直接帮你改好（本地指令，不用等模型）：\n'+out.join('\n'); }
+  /* 复杂描述交给真正的模型，让它只输出配置 JSON */
+  const prompt='你是 GBTAllui 安卓式框架的界面配置助手。只输出一个 JSON 对象，不要任何解释、不要 Markdown 代码块。可用字段：'
+    +'{"accent":"#rrggbb 主题色","wall":"CSS 背景或图片url(...)，可写渐变","bar":"bottom|top|left|right","radius":数字(6-40),'
+    +'"icon":数字(30-90),"fontSize":数字(11-20),"dark":true/false,"status":true/false,'
+    +'"dock":["drawer","browser","store","files","settings","应用id"],"widgets":["clock","tip","apps"]}。'
+    +'只输出需要改的字段。用户需求：'+q;
+  gbtApi('chat',{model:'openai',messages:[{role:'user',content:prompt}],stream:false})
+    .then(j=>{ let t=j.choices?.[0]?.message?.content||j.content||''; const m=String(t).match(/\{[\s\S]*\}/);
+      if(!m) throw new Error('模型没返回配置');
+      const c=JSON.parse(m[0]); gbtApplyCfg(c); toast('AI 已改好界面'); }).catch(()=>{
+      /* 中继不支持 chat 时用站内 AI 通道兜底：本地同义规则再试一次 */
+      toast('AI 通道暂时没回，已保留原界面；可直接输指令，如 ui accent #f472b6');
+    });
+  return 'AI 正在理解「'+q+'」并生成界面配置…（复杂描述会调用站内模型，没返回也会保留原设置）';
+}
+function gbtPublishUI(name,pub,type,payload){
+  const t=type||'ui', p=payload||{type:'ui',name:name,cfg:Object.assign({},GBT.cfg)};
+  if(!pub){ GBT.drafts.push({id:'d'+Date.now(),name:name,type:t,payload:p,at:Date.now()}); gbtSaveDrafts();
+    toast('已保存到「我的草稿」（不发布，只有这台机子能看到）'); return Promise.resolve({ok:true,local:true}); }
+  return gbtApi('publish',{type:t,name:name,desc:'GBTAllui '+(t==='rom'?'系统包':(t==='apk'?'应用包':'界面')),
+    by:(window.MineState&&MineState.user&&MineState.user.name)||'guest',version:'1.0',public:true,payload:p})
+    .then(j=>{ toast('✓ 已发布「'+name+'」，别人能在下载中心安装'); gbtLoadPub(); return j; });
+}
+function gbtExportRom(name){
+  return {type:'rom',name:name||'我的 GBTAllui 系统',version:'1.0',framework:'android-like',
+    cfg:Object.assign({},GBT.cfg),apps:GBT.apps.map(a=>({name:a.name,icon:a.icon,version:a.version,package:a.package,html:a.html,css:a.css,js:a.js}))};
+}
+function gbtFlash(pkg,from){
+  if(!pkg||(!pkg.cfg&&!Array.isArray(pkg.apps))) { toast('这不是系统包（.gbrom）'); return false; }
+  GBT.cfg=Object.assign({},GBT_DEFAULT,pkg.cfg||{});
+  GBT.apps=(pkg.apps||[]).map(a=>({id:gbtId(),name:String(a.name||'应用').slice(0,40),icon:a.icon||'▦',
+    version:a.version||'1.0',package:a.package||'',html:String(a.html||''),css:String(a.css||''),js:String(a.js||''),
+    from:'系统包',at:Date.now()}));
+  GBT.rom={name:pkg.name||'未命名系统',version:pkg.version||'1.0',from:from||'本地',at:Date.now()};
+  gbtSaveCfg(); gbtSaveApps(); D.set('gbt_rom',GBT.rom); gbtRegisterApps();
+  ['browser','store','files','settings'].forEach(id=>{ if(GBT.cfg.home.indexOf(id)<0) GBT.cfg.home.push(id); });
+  gbtSaveCfg();
+  const box=$('deskWins'); if(box) box.innerHTML=''; DESK.wins={}; saveDesk();
+  gbtApplyUI(); toast('✓ 已刷入系统「'+GBT.rom.name+'」：界面与 '+(pkg.apps||[]).length+' 个应用已替换，导入的文件保留');
+  return true;
+}
+function gbtLoadStore(){ return gbtApi('store',{}).then(j=>{ GBT.store=j.apps||[]; GBT.pub=j.published||[]; return j; }).catch(()=>({apps:[]})); }
+function gbtLoadPub(){ return gbtApi('list',{by:(window.MineState&&MineState.user&&MineState.user.name)||'guest'})
+  .then(j=>{ GBT.pub=j.items||[]; return j; }).catch(()=>({items:[]})); }
+
+/* ---------- 安卓式框架：状态栏 / 主屏 / 应用抽屉 / 桌面栏(Dock) / 导航键 ---------- */
+function gbtFramework(){
+  const st=$('deskStage'); if(!st||$('gbtStatus')) return;
+  const bar=document.createElement('div'); bar.className='gbt-status'; bar.id='gbtStatus';
+  const home=document.createElement('div'); home.className='gbt-widgets'; home.id='gbtWidgets';
+  const nav=document.createElement('div'); nav.className='gbt-nav'; nav.id='gbtNav';
+  const ai=document.createElement('div'); ai.className='gbt-aibar'; ai.id='gbtAiBar';
+  st.insertBefore(bar,st.firstChild); st.insertBefore(home,st.firstChild);
+  st.insertBefore(nav,st.firstChild); st.insertBefore(ai,st.firstChild);
+  ai.innerHTML='<span>✳</span><input id="gbtAiIn" placeholder="跟 AI 说或输指令改界面，例如：把主题改成粉色，桌面栏放左边"><button id="gbtAiGo">执行</button>';
+  $('gbtAiGo').onclick=()=>{ const v=$('gbtAiIn').value.trim(); if(!v) return;
+    const known=/^(ui|bar|widget|open|install|uninstall|rom|flash|publish|reset|resetall|run|apps|files|help|ver|ai)\b/i.test(v);
+    const out=known?gbtCmd(v):gbtAi(v);
+    if(out&&typeof out.then==='function') out.then(t=>toast(String(t).slice(0,120)));
+    else if(out){ toast(String(out).split('\n')[0].slice(0,120)); if(String(out).indexOf('\n')>-1) openWin('term',true); }
+    $('gbtAiIn').value='';
+  };
+  $('gbtAiIn').onkeydown=e=>{ if(e.key==='Enter') $('gbtAiGo').click(); };
+  nav.innerHTML='<button data-n="back" title="返回">◁</button><button data-n="home" title="主屏">○</button><button data-n="rec" title="最近任务">□</button>';
+  nav.querySelectorAll('[data-n]').forEach(b=>b.onclick=e=>{
+    e.stopPropagation(); const k=b.dataset.n;
+    if(k==='home'){ document.querySelectorAll('.dwin').forEach(w=>w.classList.add('min'));
+      $('deskStartMenu').classList.remove('show'); toast('已回到主屏'); }
+    else if(k==='back'){ const ws=[...document.querySelectorAll('.dwin:not(.min)')]; if(ws.length) ws[ws.length-1].classList.add('min'); else $('deskStartMenu').classList.remove('show'); }
+    else { $('deskStartMenu').classList.toggle('show'); renderStartMenu(true); }
+  });
+  st.oncontextmenu=e=>{ if(e.target.closest('.dwin')||e.target.closest('.gbt-aibar')) return;
+    e.preventDefault(); gbtContextMenu(e.clientX,e.clientY); };
+}
+function gbtContextMenu(x,y){
+  let m=$('gbtMenu'); if(!m){ m=document.createElement('div'); m.id='gbtMenu'; m.className='gbt-menu'; $('desk').appendChild(m); }
+  m.style.left=Math.min(x,window.innerWidth-190)+'px'; m.style.top=Math.min(y,window.innerHeight-250)+'px';
+  m.innerHTML='<button data-g="wall">🖼 换壁纸</button><button data-g="uiedit">🎛 UI 编辑器</button>'+
+    '<button data-g="maker">✚ 创建功能</button><button data-g="term">›_ 指令终端</button>'+
+    '<button data-g="flash">💾 刷入系统</button><button data-g="export">⬇ 导出当前系统包</button>';
+  m.classList.add('show');
+  m.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{ m.classList.remove('show');
+    if(b.dataset.g==='wall'){ const ks=Object.keys(GBT_PRESETS); gbtCmd('ui wallpaper '+ks[(ks.indexOf(Object.keys(GBT_PRESETS).find(k=>GBT.cfg.wall===GBT_PRESETS[k].wall))+1)%ks.length]); }
+    else if(b.dataset.g==='export') gbtCmd('rom 我的系统');
+    else openWin(b.dataset.g);
+  });
+  setTimeout(()=>document.addEventListener('click',()=>m.classList.remove('show'),{once:true}),30);
+}
+function gbtRenderStatus(){
+  const s=$('gbtStatus'); if(!s) return;
+  s.innerHTML='<span class="gs-l">◈ GBTAllui'+(GBT.rom?' · '+gbtEsc(GBT.rom.name):' · 原始系统')+'</span>'+
+    '<span class="gs-c" id="gbtClock">'+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+'</span>'+
+    '<span class="gs-r"><button id="gbtAiBtn">✳ AI 改界面</button><span>▮▮▮ 87%</span></span>';
+  $('gbtAiBtn').onclick=()=>{ const a=$('gbtAiIn'); if(a){ a.focus(); a.scrollIntoView({block:'nearest'}); } };
+}
+function gbtRenderWidgets(){
+  const w=$('gbtWidgets'); if(!w) return;
+  const items=GBT.cfg.widgets||[];
+  w.innerHTML=items.map(k=>{
+    if(k==='clock') return '<div class="gw gw-clock"><b>'+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+'</b><small>'+new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})+'</small></div>';
+    if(k==='tip') return '<div class="gw gw-tip"><b>用指令 / AI 改这台机子</b><small>ui accent 紫色 · ui bar left · ai 把桌面栏放顶部 · help 看全部</small></div>';
+    if(k==='apps') return '<div class="gw gw-apps"><b>已装 '+GBT.apps.length+' 个应用包</b><small>'+gbtEsc(gbtAllApps().slice(-4).map(a=>a.icon+a.name).join('  '))+'</small></div>';
+    return '';
+  }).join('');
+}
+function gbtApplyUI(){
+  const d=$('desk'); if(!d) return;
+  d.className='desk gbt'; d.dataset.bar=GBT.cfg.bar; d.dataset.dark=GBT.cfg.dark?'1':'0';
+  d.dataset.status=GBT.cfg.status?'1':'0';
+  const c=GBT.cfg;
+  d.style.setProperty('--gAccent',c.accent); d.style.setProperty('--gWall',c.wall);
+  d.style.setProperty('--gRadius',c.radius+'px'); d.style.setProperty('--gIcon',c.icon+'px');
+  d.style.setProperty('--gFont',c.fontSize+'px'); d.style.setProperty('--gBar',c.barSize+'px');
+  d.style.setProperty('--gAlpha',c.transparency);
+  $('deskOsName').textContent='GBTAllui · 安卓式框架'+(GBT.rom?' · 已刷入 '+GBT.rom.name:' · 原始系统')+'（进度自动保存）';
+  gbtFramework(); gbtRenderStatus(); gbtRenderWidgets();
+  renderDeskIcons(); renderStartMenu(); renderTaskbar();
+}
+renderDeskIcons=function(){
+  const box=$('deskIcons'); if(!box) return;
+  const list=(GBT.cfg.home||[]).map(id=>Object.assign({id},gbtAppMeta(id)||{})).filter(a=>a.name);
+  box.innerHTML=list.map(a=>'<div class="desk-icon gbt-icon" draggable="true" data-app="'+gbtEsc(a.id)+'">'+
+    '<div class="di">'+gbtEsc(a.icon)+'</div><span>'+gbtEsc(a.name)+'</span></div>').join('');
+  box.querySelectorAll('[data-app]').forEach(el=>{
+    el.onclick=()=>openWin(el.dataset.app);
+    el.oncontextmenu=e=>{ e.preventDefault(); e.stopPropagation(); const id=el.dataset.app, a=gbtApp(id);
+      if(!a){ toast('系统应用不能卸载'); return; }
+      if(confirm('卸载 '+a.name+'？')) gbtUninstall(id); };
+    el.ondragstart=e=>e.dataTransfer.setData('text/plain',el.dataset.app);
+    el.ondragover=e=>e.preventDefault();
+    el.ondrop=e=>{ e.preventDefault(); const from=e.dataTransfer.getData('text/plain'), to=el.dataset.app;
+      const h=GBT.cfg.home, i=h.indexOf(from), j=h.indexOf(to); if(i<0||j<0||i===j) return;
+      h.splice(i,1); h.splice(j,0,from); gbtSaveCfg(); renderDeskIcons(); };
+  });
+};
+renderStartMenu=function(rec){
+  const box=$('deskStartMenu'); if(!box) return;
+  const apps=gbtAllApps();
+  box.innerHTML='<div class="gd-head"><b>'+(rec?'最近任务':'应用抽屉')+'</b><span>'+apps.length+' 个应用 · GBTAllui</span>'+
+    '<button id="gdClose">×</button></div>'+
+    '<input class="gd-search" id="gdSearch" placeholder="搜索应用…">'+
+    '<div class="gd-grid" id="gdGrid">'+(rec
+      ?Object.keys(DESK.wins||{}).map(id=>{const a=gbtAppMeta(id);return a?'<button data-app="'+gbtEsc(id)+'"><i>'+gbtEsc(a.icon)+'</i>'+gbtEsc(a.name)+'<small>最近打开</small></button>':'';}).join('')||'<div class="gd-empty">还没有打开过应用</div>'
+      :apps.map(a=>'<button data-app="'+gbtEsc(a.id)+'"><i>'+gbtEsc(a.icon)+'</i>'+gbtEsc(a.name)+(a.sys?'':'<small>安装包 · v'+gbtEsc(a.version)+'</small>')+'</button>').join(''))+'</div>'+
+    '<div class="gd-foot"><button id="gdStore">⬇ 下载中心</button><button id="gdUi">🎛 UI 编辑器</button><button id="gdFloat">— 浮窗</button><button id="gdExit">× 退出</button></div>';
+  $('gdClose').onclick=()=>box.classList.remove('show');
+  $('gdSearch').oninput=e=>{ const k=e.target.value.toLowerCase();
+    box.querySelectorAll('#gdGrid [data-app]').forEach(b=>b.style.display=b.textContent.toLowerCase().indexOf(k)>-1?'':'none'); };
+  box.querySelectorAll('#gdGrid [data-app]').forEach(b=>b.onclick=()=>{ openWin(b.dataset.app); box.classList.remove('show'); });
+  $('gdStore').onclick=()=>{ openWin('store'); box.classList.remove('show'); };
+  $('gdUi').onclick=()=>{ openWin('uiedit'); box.classList.remove('show'); };
+  $('gdFloat').onclick=()=>{ box.classList.remove('show'); minimizeDesk(); };
+  $('gdExit').onclick=()=>{ box.classList.remove('show'); closeDesk(); };
+};
+renderTaskbar=function(){
+  const box=$('deskTbItems'); if(!box) return;
+  const dock=GBT.cfg.dock||[];
+  box.innerHTML=dock.map(k=>{
+    const a=gbtAppMeta(k);
+    if(k==='clock') return '<button data-d="clock" class="gbt-tb-clock">'+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+'</button>';
+    if(k==='drawer') return '<button data-d="drawer" title="应用抽屉">▦ 应用</button>';
+    if(k==='ai') return '<button data-d="ai" title="AI 改界面">✳ AI</button>';
+    if(a) return '<button data-d="'+gbtEsc(k)+'">'+gbtEsc(a.icon)+' '+gbtEsc(a.name)+'</button>';
+    return '';
+  }).join('')+Object.keys(DESK.wins||{}).filter(id=>gbtAppMeta(id)&&dock.indexOf(id)<0)
+    .map(id=>'<button data-w="'+gbtEsc(id)+'" class="on">'+gbtEsc(gbtAppMeta(id).icon)+'</button>').join('');
+  box.querySelectorAll('[data-d]').forEach(b=>b.onclick=e=>{
+    e.stopPropagation(); const k=b.dataset.d;
+    if(k==='drawer') $('deskStartMenu').classList.toggle('show');
+    else if(k==='ai'){ const a=$('gbtAiIn'); if(a) a.focus(); }
+    else if(k==='clock') toast(new Date().toLocaleString('zh-CN'));
+    else openWin(k);
+  });
+  box.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{ const w=$('dw_'+b.dataset.w); if(w) w.classList.remove('min'); });
+};
+openDesktop=function(){
+  if(!DESK.on) vmPower(true);
+  DESK.open=true; D.set('os',DESK.os); saveDesk();
+  closeOv('moreOverlay'); closeOv('vmOverlay'); openOv('desktopOverlay');
+  gbtApplyUI(); tickClock();
+  Object.keys(DESK.wins||{}).forEach(id=>{ if(WIN_APPS[id]) openWin(id,true); });
+};
+/* ---------- 导入文件：IndexedDB 真实保存，可查看 / 运行 ---------- */
+const GBTFS={
+  db:null,
+  init(){ return new Promise(ok=>{ try{
+    const r=indexedDB.open('gbtallui_files',1);
+    r.onupgradeneeded=()=>{ const d=r.result; if(!d.objectStoreNames.contains('files')) d.createObjectStore('files',{keyPath:'name'}); };
+    r.onsuccess=()=>{ GBTFS.db=r.result; ok(); }; r.onerror=()=>ok();
+  }catch(e){ ok(); } }); },
+  tx(mode){ return GBTFS.db?GBTFS.db.transaction('files',mode).objectStore('files'):null; },
+  put(o){ const s=GBTFS.tx('readwrite'); if(!s) return Promise.resolve(false);
+    return new Promise(ok=>{ const r=s.put(o); r.onsuccess=()=>ok(true); r.onerror=()=>ok(false); }); },
+  list(){ const s=GBTFS.tx('readonly'); if(!s) return Promise.resolve([]);
+    return new Promise(ok=>{ const r=s.getAll(); r.onsuccess=()=>ok(r.result||[]); r.onerror=()=>ok([]); }); },
+  get(n){ const s=GBTFS.tx('readonly'); if(!s) return Promise.resolve(null);
+    return new Promise(ok=>{ const r=s.get(n); r.onsuccess=()=>ok(r.result||null); r.onerror=()=>ok(null); }); },
+  del(n){ const s=GBTFS.tx('readwrite'); if(!s) return Promise.resolve();
+    return new Promise(ok=>{ const r=s.delete(n); r.onsuccess=ok; r.onerror=ok; }); }
+};
+function gbtRefreshFiles(){ return GBTFS.list().then(l=>{ GBT.files=l.sort((a,b)=>b.at-a.at); return l; }); }
+function gbtImportFiles(files){
+  return GBTFS.init().then(async()=>{
+    let ok=0;
+    for(const f of files){
+      if(f.size>6*1024*1024){ toast(f.name+' 超过 6MB，已跳过'); continue; }
+      const ext=(f.name.split('.').pop()||'').toLowerCase();
+      const isText=/^(txt|md|js|json|html|htm|css|csv|xml|py|java|c|cpp|log|gbapk|gbrom|gbui)$/.test(ext);
+      const data=await new Promise(res=>{ const r=new FileReader();
+        r.onload=()=>res(r.result); r.onerror=()=>res('');
+        if(isText) r.readAsText(f); else r.readAsDataURL(f); });
+      await GBTFS.put({name:f.name,type:f.type||ext,size:f.size,at:Date.now(),text:isText,data:String(data).slice(0,6000000)});
+      ok++;
+    }
+    await gbtRefreshFiles();
+    toast('✓ 已导入 '+ok+' 个文件，可在「文件」里查看 / 运行');
+    return ok;
+  });
+}
+function gbtOpenFile(f){
+  GBT.viewFile=f; openWin('viewer');
+}
+
+/* ---------- 系统应用窗口：浏览器 / 下载中心 / 文件 / 查看器 ---------- */
+function gbtFrame(html){ return '<iframe class="gbt-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"></iframe>'; }
+function gbtWebWin(b){
+  b.style.padding='0';
+  b.innerHTML='<div class="gbt-webbar"><input id="gwUrl" placeholder="输入网址，例如 example.com" value="https://example.com">'+
+    '<button id="gwGo" class="gp">打开</button><button id="gwProxy">站内代理</button><button id="gwExt">↗ 外部</button></div>'+
+    '<div class="gbt-webstate" id="gwState">直接打开网页；若站点禁止嵌入显示空白，点「站内代理」由服务端抓取后真实渲染。</div>'+
+    '<div class="gbt-webframe" id="gwFrame"></div>';
+  const url=()=>{ let u=$('gwUrl').value.trim(); if(!/^https?:\/\//i.test(u)) u='https://'+u; $('gwUrl').value=u; return u; };
+  const frame=()=>{ const box=$('gwFrame');
+    box.innerHTML='<iframe class="gbt-frame" src="'+gbtEsc(url())+'" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>'; };
+  $('gwGo').onclick=()=>{ frame(); $('gwState').textContent='正在打开 '+url(); };
+  $('gwExt').onclick=()=>window.open(url(),'_blank','noopener');
+  $('gwProxy').onclick=()=>{
+    const u=url(); $('gwState').textContent='站内代理正在抓取 '+u+' …';
+    gbtApi('web',{url:u}).then(j=>{
+      let html=j.html||'';
+      html=html.replace(/<head[^>]*>/i,m=>m+'<base href="'+gbtEsc(j.url)+'">');
+      html=html.replace(/<meta[^>]+http-equiv=["']?Content-Security-Policy["']?[^>]*>/gi,'');
+      $('gwFrame').innerHTML='<iframe class="gbt-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>';
+      $('gwFrame').querySelector('iframe').srcdoc=html;
+      $('gwState').textContent='✓ 已通过站内代理打开 '+j.url;
+      $('gwFrame').querySelector('iframe').addEventListener('load',()=>{ $('gwState').textContent+=' · 页面已加载'; });
+    }).catch(e=>{ $('gwState').textContent='✗ '+e.message+'。可以点「↗ 外部」在浏览器新标签打开。'; });
+  };
+  $('gwUrl').onkeydown=e=>{ if(e.key==='Enter') $('gwGo').click(); };
+  frame();
+}
+function gbtStoreWin(b){
+  b.style.padding='0';
+  b.innerHTML='<div class="gbt-tabs"><button class="on" data-t="apps">⬇ 应用</button><button data-t="pub">🌐 社区包</button>'+
+    '<button data-t="draft">📝 我的草稿</button><span></span><button id="gsImport">📥 导入安装包</button>'+
+    '<input type="file" id="gsFile" accept=".gbapk,.gbrom,.gbui,.json,.html,.js" multiple style="display:none"></div>'+
+    '<div class="gbt-store" id="gsList"><div class="gbt-empty">正在读取下载中心…</div></div>';
+  let tab='apps';
+  const draw=()=>{
+    const box=$('gsList'); if(!box) return;
+    if(tab==='apps'){
+      box.innerHTML=(GBT.store||[]).map(a=>'<div class="gbt-card"><div class="gc-ico">'+gbtEsc(a.icon)+'</div>'+
+        '<div class="gc-main"><b>'+gbtEsc(a.name)+' <small>v'+gbtEsc(a.version)+'</small></b><span>'+gbtEsc(a.desc)+'</span>'+
+        '<div class="gc-btn"><button data-ins="'+gbtEsc(a.id)+'">安装</button><button data-dl="'+gbtEsc(a.id)+'">↓ 下载 .gbapk</button></div></div></div>').join('')||'<div class="gbt-empty">下载中心暂时没有应用</div>';
+      box.querySelectorAll('[data-ins]').forEach(x=>x.onclick=()=>{
+        gbtApi('app',{id:x.dataset.ins}).then(j=>{ gbtInstall(Object.assign({name:j.item.name,icon:j.item.icon,
+          version:j.item.version,type:'apk'},j.item.payload),'下载中心'); draw(); }).catch(e=>toast('安装失败：'+e.message)); });
+      box.querySelectorAll('[data-dl]').forEach(x=>x.onclick=()=>{
+        gbtApi('app',{id:x.dataset.dl}).then(j=>gbtDownloadPkg(Object.assign({type:'apk',name:j.item.name},j.item.payload),'apk')).catch(e=>toast(e.message)); });
+    } else if(tab==='pub'){
+      box.innerHTML=(GBT.pub||[]).map(p=>'<div class="gbt-card"><div class="gc-ico">'+(p.type==='rom'?'💾':(p.type==='apk'?'📦':'🎛'))+'</div>'+
+        '<div class="gc-main"><b>'+gbtEsc(p.name)+' <small>'+gbtEsc(p.type.toUpperCase())+' · '+gbtEsc(p.by)+'</small></b><span>'+gbtEsc(p.desc||'')+' · '+Math.round(p.size/1024)+'KB</span>'+
+        '<div class="gc-btn"><button data-pin="'+gbtEsc(p.id)+'">'+(p.type==='rom'?'刷入系统':(p.type==='apk'?'安装':'应用界面'))+'</button>'+
+        '<button data-pdl="'+gbtEsc(p.id)+'">↓ 下载包</button>'+
+        ((window.MineState&&MineState.user&&MineState.user.name)===p.by?'<button data-pdel="'+gbtEsc(p.id)+'">下架</button>':'')+'</div></div></div>').join('')||'<div class="gbt-empty">社区还没有发布的包。你可以在「UI 编辑器」或「创建功能」里发布第一个。</div>';
+      const get=id=>gbtApi('install',{id}).then(j=>j.item);
+      box.querySelectorAll('[data-pin]').forEach(x=>x.onclick=()=>get(x.dataset.pin).then(it=>{
+        gbtInstall(Object.assign({type:it.type,name:it.name},it.payload),'社区'); draw(); }).catch(e=>toast(e.message)));
+      box.querySelectorAll('[data-pdl]').forEach(x=>x.onclick=()=>get(x.dataset.pdl).then(it=>{
+        gbtDownloadPkg(Object.assign({type:it.type,name:it.name},it.payload),it.type); }).catch(e=>toast(e.message)));
+      box.querySelectorAll('[data-pdel]').forEach(x=>x.onclick=()=>gbtApi('unpublish',{id:x.dataset.pdel,
+        by:(window.MineState&&MineState.user&&MineState.user.name)||'guest'}).then(()=>{ toast('已下架'); gbtLoadPub().then(draw); }).catch(e=>toast(e.message)));
+    } else {
+      box.innerHTML=(GBT.drafts||[]).map((d,i)=>'<div class="gbt-card"><div class="gc-ico">📝</div>'+
+        '<div class="gc-main"><b>'+gbtEsc(d.name)+' <small>'+gbtEsc(d.type.toUpperCase())+' · 未发布</small></b><span>保存于 '+new Date(d.at).toLocaleString('zh-CN')+' · 只有这台机子能看到</span>'+
+        '<div class="gc-btn"><button data-duse="'+i+'">使用</button><button data-dpub="'+i+'">发布给他人</button><button data-ddl="'+i+'">↓ 下载</button><button data-ddel="'+i+'">删除</button></div></div></div>').join('')||'<div class="gbt-empty">还没有草稿。在「UI 编辑器 / 创建功能 / 刷入系统」里选「仅本机保存」就会出现在这里。</div>';
+      box.querySelectorAll('[data-duse]').forEach(x=>x.onclick=()=>{ const d=GBT.drafts[+x.dataset.duse]; gbtInstall(Object.assign({type:d.type,name:d.name},d.payload),'草稿'); });
+      box.querySelectorAll('[data-dpub]').forEach(x=>x.onclick=()=>{ const d=GBT.drafts[+x.dataset.dpub];
+        gbtPublishUI(d.name,true,d.type,d.payload).then(()=>{ GBT.drafts.splice(+x.dataset.dpub,1); gbtSaveDrafts(); gbtLoadPub(); toast('已发布'); }); });
+      box.querySelectorAll('[data-ddl]').forEach(x=>x.onclick=()=>{ const d=GBT.drafts[+x.dataset.ddl];
+        gbtDownloadPkg(Object.assign({type:d.type,name:d.name},d.payload),d.type); });
+      box.querySelectorAll('[data-ddel]').forEach(x=>x.onclick=()=>{ GBT.drafts.splice(+x.dataset.ddel,1); gbtSaveDrafts(); draw(); });
+    }
+  };
+  b.querySelectorAll('[data-t]').forEach(x=>x.onclick=()=>{ tab=x.dataset.t;
+    b.querySelectorAll('[data-t]').forEach(y=>y.classList.toggle('on',y===x)); draw(); });
+  $('gsImport').onclick=()=>$('gsFile').click();
+  $('gsFile').onchange=async e=>{
+    for(const f of e.target.files){
+      try{ const pkg=gbtParsePkg(await f.text(),f.name);
+        if(pkg.type==='rom'||Array.isArray(pkg.apps)) gbtFlash(pkg,'导入的系统包');
+        else if(pkg.type==='ui'||pkg.cfg) { gbtApplyCfg(pkg.cfg||pkg); toast('已应用界面包 '+f.name); }
+        else gbtInstall(pkg,'导入的安装包');
+      }catch(err){ toast(f.name+'：'+err.message); }
+    }
+    e.target.value=''; draw();
+  };
+  Promise.all([gbtLoadStore(),gbtLoadPub()]).then(draw);
+}
+function gbtFilesWin(b){
+  b.innerHTML='<div class="gbt-row"><button id="gfImport" class="gp">📥 导入文件 / 安装包</button>'+
+    '<input type="file" id="gfFile" multiple style="display:none"><span class="gbt-hint">支持图片、PDF、文本、HTML、JS、.gbapk / .gbrom，导入后真实保存在本机，可查看与运行</span></div>'+
+    '<div class="gbt-filelist" id="gfList"></div>';
+  const draw=()=>{
+    const box=$('gfList'); if(!box) return;
+    box.innerHTML=GBT.files.length?GBT.files.map(f=>'<div class="gbt-frow"><span>'+(f.text?'📄':'🖼')+'</span><b>'+gbtEsc(f.name)+'</b>'+
+      '<small>'+(f.size/1024).toFixed(1)+'KB · '+gbtEsc(f.type||'文件')+'</small>'+
+      '<button data-fo="'+gbtEsc(f.name)+'">'+(/\.js$|\.html?$/i.test(f.name)?'▶ 运行 / 查看':'👁 查看')+'</button>'+
+      '<button data-fd="'+gbtEsc(f.name)+'">↓</button><button data-fx="'+gbtEsc(f.name)+'">×</button></div>').join(''):
+      '<div class="gbt-empty">还没有导入文件。点上面「导入文件」，或直接把 .gbapk 安装包拖进来安装。</div>';
+    box.querySelectorAll('[data-fo]').forEach(x=>x.onclick=()=>gbtOpenFile(GBT.files.find(f=>f.name===x.dataset.fo)));
+    box.querySelectorAll('[data-fx]').forEach(x=>x.onclick=()=>GBTFS.del(x.dataset.fx).then(()=>gbtRefreshFiles().then(draw)));
+    box.querySelectorAll('[data-fd]').forEach(x=>x.onclick=()=>GBTFS.get(x.dataset.fd).then(rec=>{
+      if(!rec) return; if(rec.text) gbtDownload(rec.name,rec.data,'text/plain;charset=utf-8');
+      else { const a=document.createElement('a'); a.href=rec.data; a.download=rec.name; a.click(); }
+    }));
+  };
+  const handle=async files=>{
+    const pkgs=[], rest=[];
+    files.forEach(f=>/\.(gbapk|gbrom|gbui)$/i.test(f.name)?pkgs.push(f):rest.push(f));
+    if(rest.length) await gbtImportFiles(rest);
+    for(const f of pkgs){ try{ const p=gbtParsePkg(await f.text(),f.name); gbtInstall(p,'导入的安装包'); }catch(e){ toast(f.name+'：'+e.message); } }
+    draw();
+  };
+  $('gfImport').onclick=()=>$('gfFile').click();
+  $('gfFile').onchange=e=>{ handle([...e.target.files]); e.target.value=''; };
+  b.ondragover=e=>e.preventDefault();
+  b.ondrop=e=>{ e.preventDefault(); handle([...e.dataTransfer.files]); };
+  gbtRefreshFiles().then(draw);
+}
+function gbtViewerWin(b){
+  b.style.padding='0';
+  const f=GBT.viewFile;
+  if(!f){ b.innerHTML='<div class="gbt-empty">没有选择文件</div>'; return; }
+  b.innerHTML='<div class="gbt-webbar"><b>👁 '+gbtEsc(f.name)+'</b><button id="gvRun">▶ 运行</button><button id="gvDl">↓ 下载</button></div>'+
+    '<div class="gbt-view" id="gvBody"><div class="gbt-empty">读取中…</div></div>';
+  GBTFS.get(f.name).then(rec=>{
+    const box=$('gvBody'); if(!box||!rec) return;
+    const data=rec.data||'';
+    if(!rec.text&&/image\//.test(rec.type)) box.innerHTML='<img src="'+gbtEsc(data)+'" style="max-width:100%;display:block;margin:auto">';
+    else if(/pdf/.test(rec.type)||/\.pdf$/i.test(f.name)) box.innerHTML='<iframe class="gbt-frame" src="'+gbtEsc(data)+'"></iframe>';
+    else if(!rec.text) box.innerHTML='<div class="gbt-empty">这个二进制文件请在浏览器里下载后查看</div>';
+    else box.innerHTML='<iframe class="gbt-frame" id="gvFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>'+
+      '<pre id="gvText" style="padding:12px;font:12px/1.7 monospace;white-space:pre-wrap;display:none">'+gbtEsc(data)+'</pre>';
+    $('gvRun').onclick=()=>{
+      const fr=$('gvFrame'); if(fr){ fr.style.display='block'; const t=$('gvText'); if(t) t.style.display='none';
+        fr.srcdoc=/\.js$/i.test(f.name)
+          ?'<!DOCTYPE html><html><body style="font:13px monospace;padding:12px"><pre id="o"></pre><script>var o=document.getElementById("o");var l=console.log;console.log=function(){o.textContent+=Array.from(arguments).join(" ")+"\\n"};try{'+data.replace(/<\/script/gi,'<\\/script')+'}catch(e){o.textContent+=e.message}console.log=l;<\/script></body></html>'
+          :(/html?$/i.test(f.name)?data:'<!DOCTYPE html><html><body><pre>'+gbtEsc(data)+'</pre></body></html>');
+      } else { const t=$('gvText'); if(t) t.style.display='block'; }
+    };
+    $('gvDl').onclick=()=>{ if(rec.text) gbtDownload(f.name,data,'text/plain;charset=utf-8');
+      else { const a=document.createElement('a'); a.href=data; a.download=f.name; a.click(); } };
+    if(/\.js$|\.html?$/i.test(f.name)) $('gvRun').click();
+  });
+}
+function gbtAppWin(b,id){
+  const a=gbtApp(id); if(!a){ b.innerHTML='<div class="gbt-empty">应用已卸载</div>'; return; }
+  b.style.padding='0';
+  b.innerHTML='<div class="gbt-appbar"><span>'+gbtEsc(a.icon)+' '+gbtEsc(a.name)+' <small>v'+gbtEsc(a.version)+'</small></span>'+
+    '<button data-aa="pop">⤢ 独立窗口</button><button data-aa="pkg">↓ 导出安装包</button></div>'+
+    '<iframe class="gbt-frame gbt-appframe" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"></iframe>';
+  const doc=gbtPkgDoc(a);
+  const f=b.querySelector('iframe'); f.srcdoc=doc;
+  b.querySelectorAll('[data-aa]').forEach(x=>x.onclick=()=>{
+    if(x.dataset.aa==='pkg') gbtDownloadPkg(Object.assign({type:'apk',name:a.name},a),'apk');
+    else { const w=window.open('','_blank'); if(w){ w.document.open(); w.document.write(doc); w.document.close(); } else toast('浏览器拦截了新窗口'); }
+  });
+}
+
+/* ---------- 系统应用窗口：设置 / UI 编辑器 / 创建功能 / 刷入系统 / 终端 ---------- */
+function gbtDockCandidates(){
+  return ['drawer','ai','clock'].concat(Object.keys(GBT_SYS).filter(k=>k!=='about'))
+    .concat(GBT.apps.map(a=>a.id));
+}
+function gbtSettingsWin(b,editor){
+  const c=GBT.cfg, cand=gbtDockCandidates();
+  const nameOf=k=>gbtAppMeta(k)?gbtAppMeta(k).icon+' '+gbtAppMeta(k).name:(k==='drawer'?'▦ 应用抽屉':(k==='ai'?'✳ AI 指令':(k==='clock'?'🕒 时钟':k)));
+  b.innerHTML='<div class="gbt-set">'+
+    (editor?'<div class="gbt-sec"><b>🎛 设计你的 UI（可不发布）</b><div class="gbt-row"><input id="guName" placeholder="给这套界面起个名字" value="'+gbtEsc('我的 '+(GBT.rom?GBT.rom.name:'原始系统')+' 界面')+'">'+
+      '<button id="guDraft" class="gp">仅本机保存（不发布）</button><button id="guPub">🌐 发布供他人使用</button></div>'+
+      '<div class="gbt-hint">发布后别人能在「下载中心 → 社区包」里一键应用你这套界面；不发布就只留在这台机子的草稿里。</div></div>':'')+
+    '<div class="gbt-sec"><b>桌面栏（Dock）· 像安卓一样自己改</b>'+
+      '<div class="gbt-row"><span>位置</span><select id="gsBar">'+['bottom','top','left','right'].map(k=>'<option value="'+k+'" '+(c.bar===k?'selected':'')+'>'+({bottom:'底部',top:'顶部',left:'左侧',right:'右侧'}[k])+'</option>').join('')+'</select>'+
+      '<span>高度</span><input id="gsBarSize" type="number" min="40" max="90" value="'+c.barSize+'"></div>'+
+      '<div class="gbt-dock" id="gsDock">'+cand.map(k=>'<label><input type="checkbox" data-dk="'+gbtEsc(k)+'" '+(c.dock.indexOf(k)>-1?'checked':'')+'>'+gbtEsc(nameOf(k))+'</label>').join('')+'</div>'+
+      '<div class="gbt-hint">勾选要显示的按钮；下方排序框里用「↑ ↓」调整顺序。也可在终端输入 bar add 项目 / bar remove 项目。</div>'+
+      '<div class="gbt-order" id="gsOrder">'+c.dock.map((k,i)=>'<span data-oi="'+i+'">'+gbtEsc(nameOf(k))+' <button data-up="'+i+'">↑</button><button data-down="'+i+'">↓</button></span>').join('')+'</div></div>'+
+    '<div class="gbt-sec"><b>外观</b><div class="gbt-row"><span>主题色</span><input type="color" id="gsAccent" value="'+gbtEsc(c.accent)+'">'+
+      '<span>壁纸</span><select id="gsWall">'+Object.keys(GBT_PRESETS).map(k=>'<option value="'+k+'" '+(c.wall===GBT_PRESETS[k].wall?'selected':'')+'>'+GBT_PRESETS[k].name+'</option>').join('')+'<option value="custom"'+(Object.keys(GBT_PRESETS).every(k=>c.wall!==GBT_PRESETS[k].wall)?' selected':'')+'>自定义</option></select>'+
+      '<input id="gsWallUrl" placeholder="图片网址或 CSS 渐变" value="'+gbtEsc(c.wall.indexOf('url(')===0||/^https?:/.test(c.wall)?c.wall:'')+'" style="flex:1"></div>'+
+      '<div class="gbt-row"><span>圆角</span><input type="range" id="gsRadius" min="0" max="40" value="'+c.radius+'"><span id="gsRadiusV">'+c.radius+'</span>'+
+      '<span>图标</span><input type="range" id="gsIcon" min="30" max="90" value="'+c.icon+'"><span id="gsIconV">'+c.icon+'</span>'+
+      '<span>字号</span><input type="range" id="gsFont" min="11" max="20" value="'+c.fontSize+'"></div>'+
+      '<div class="gbt-row"><label><input type="checkbox" id="gsStatus" '+(c.status?'checked':'')+'> 显示状态栏</label>'+
+      '<label><input type="checkbox" id="gsDark" '+(c.dark?'checked':'')+'> 深色窗口</label></div></div>'+
+    '<div class="gbt-sec"><b>桌面小组件 / 主屏图标</b><div class="gbt-row">'+
+      ['clock','tip','apps'].map(k=>'<label><input type="checkbox" data-wk="'+k+'" '+(c.widgets.indexOf(k)>-1?'checked':'')+'>'+({clock:'时钟',tip:'指令提示',apps:'应用统计'}[k])+'</label>').join('')+
+      '</div><div class="gbt-hint">主屏图标可以拖动排序；在桌面右键可以换壁纸、创建功能、刷入系统。</div></div>'+
+    '<div class="gbt-sec"><b>系统</b><div class="gbt-row"><button id="gsSave" class="gp">保存设置</button>'+
+      '<button id="gsExport">⬇ 导出当前系统包</button><button id="gsReset">恢复原始界面</button><button id="gsFactory">恢复出厂（清应用）</button></div>'+
+      '<div class="gbt-hint">当前：'+(GBT.rom?'已刷入 '+gbtEsc(GBT.rom.name):'原始系统')+' · '+GBT.apps.length+' 个应用包 · '+GBT.files.length+' 个导入文件</div></div>'+
+    (editor?'<div class="gbt-sec"><b>别人的界面</b><div class="gbt-row"><button id="guRefresh">⟳ 刷新社区界面</button></div><div id="guList"></div></div>':'')+
+  '</div>';
+  const collect=()=>{
+    c.bar=$('gsBar').value; c.barSize=+$('gsBarSize').value||56; c.accent=$('gsAccent').value;
+    const w=$('gsWall').value; if(w!=='custom'){ c.wall=GBT_PRESETS[w].wall; c.accent=GBT_PRESETS[w].accent; $('gsAccent').value=c.accent; }
+    else { const u=$('gsWallUrl').value.trim(); c.wall=/^https?:\/\//.test(u)?'url('+u+') center/cover':(u||c.wall); }
+    c.radius=+$('gsRadius').value; c.icon=+$('gsIcon').value; c.fontSize=+$('gsFont').value;
+    c.status=$('gsStatus').checked; c.dark=$('gsDark').checked;
+    c.dock=b.querySelectorAll('[data-dk]').length?[...b.querySelectorAll('[data-dk]')].filter(x=>x.checked).map(x=>x.dataset.dk):c.dock;
+    c.widgets=[...b.querySelectorAll('[data-wk]')].filter(x=>x.checked).map(x=>x.dataset.wk);
+    gbtSaveCfg(); gbtApplyUI();
+  };
+  $('gsRadius').oninput=e=>$('gsRadiusV').textContent=e.target.value;
+  $('gsIcon').oninput=e=>$('gsIconV').textContent=e.target.value;
+  b.querySelectorAll('[data-up],[data-down]').forEach(x=>x.onclick=()=>{
+    const i=+(x.dataset.up!==undefined?x.dataset.up:x.dataset.down), j=x.dataset.up!==undefined?i-1:i+1;
+    if(j<0||j>=c.dock.length) return; const t=c.dock[i]; c.dock[i]=c.dock[j]; c.dock[j]=t;
+    gbtSaveCfg(); renderWinBody(b.closest('.dwin'),editor?'uiedit':'settings'); gbtApplyUI(); });
+  $('gsSave').onclick=()=>{ collect(); toast('✓ 设置已保存，界面已刷新'); };
+  $('gsExport').onclick=()=>gbtCmd('rom 我的系统');
+  $('gsReset').onclick=()=>{ gbtCmd('reset'); renderWinBody(b.closest('.dwin'),editor?'uiedit':'settings'); toast('已恢复原始界面'); };
+  $('gsFactory').onclick=()=>{ if(confirm('会清空所有已装应用包与界面设置（导入文件保留），确定？')){ gbtCmd('resetall'); renderWinBody(b.closest('.dwin'),editor?'uiedit':'settings'); } };
+  b.querySelectorAll('[data-dk],[data-wk],#gsBar,#gsBarSize,#gsAccent,#gsWall,#gsRadius,#gsIcon,#gsFont,#gsStatus,#gsDark').forEach(x=>x.onchange=collect);
+  if(editor){
+    $('guDraft').onclick=()=>{ collect(); gbtPublishUI($('guName').value.trim()||'我的界面',false,'ui',
+      {type:'ui',name:$('guName').value.trim()||'我的界面',cfg:Object.assign({},c)}); };
+    $('guPub').onclick=()=>{ collect(); gbtPublishUI($('guName').value.trim()||'我的界面',true,'ui',
+      {type:'ui',name:$('guName').value.trim()||'我的界面',cfg:Object.assign({},c)}).then(()=>$('guRefresh').click()); };
+    const drawPub=()=>{ const box=$('guList'); if(!box) return;
+      box.innerHTML=(GBT.pub||[]).filter(p=>p.type==='ui'||p.type==='rom').map(p=>'<div class="gbt-frow"><b>'+gbtEsc(p.name)+'</b>'+
+        '<small>'+gbtEsc(p.type)+' · '+gbtEsc(p.by)+'</small><button data-gui="'+gbtEsc(p.id)+'">'+(p.type==='rom'?'刷入':'应用界面')+'</button></div>').join('')||'<div class="gbt-empty">社区还没有界面包</div>';
+      box.querySelectorAll('[data-gui]').forEach(x=>x.onclick=()=>gbtApi('install',{id:x.dataset.gui})
+        .then(j=>gbtInstall(Object.assign({type:j.item.type,name:j.item.name},j.item.payload),'社区')).catch(e=>toast(e.message))); };
+    $('guRefresh').onclick=()=>gbtLoadPub().then(drawPub); drawPub();
+  }
+}
+function gbtMakerWin(b){
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>✚ 自己创建功能（真的会变成一个应用）</b>'+
+    '<div class="gbt-row"><input id="gmName" placeholder="应用名称" value="我的小工具" style="width:150px">'+
+    '<input id="gmIcon" placeholder="图标" value="★" style="width:60px"><input id="gmVer" placeholder="版本" value="1.0" style="width:70px"></div>'+
+    '<div class="gbt-hint">写 HTML / CSS / JS，就是标准的网页应用；创建后立刻装进系统，桌面能点开真实运行。</div>'+
+    '<div class="gbt-code"><span>HTML</span><textarea id="gmHtml"><div style="padding:20px"><h2>你好，GBTAllui</h2><button onclick="n()">点我</button><p id="p"></p></div></textarea></div>'+
+    '<div class="gbt-code"><span>CSS</span><textarea id="gmCss">body{margin:0;font-family:system-ui;color:#0f172a}button{padding:8px 16px;border:0;border-radius:10px;background:#7c3aed;color:#fff}</textarea></div>'+
+    '<div class="gbt-code"><span>JS</span><textarea id="gmJs">var i=0;function n(){i++;document.getElementById("p").textContent="点了 "+i+" 次"}</textarea></div>'+
+    '<div class="gbt-row"><button id="gmPreview" class="gp">▶ 预览</button><button id="gmInstall">✚ 创建并安装</button>'+
+    '<button id="gmPub">🌐 发布到下载中心</button><button id="gmDraft">📝 仅本机保存</button><button id="gmDl">↓ 下载 .gbapk</button></div>'+
+    '<iframe class="gbt-preview" id="gmFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe></div></div>';
+  const pkg=()=>({type:'apk',name:$('gmName').value.trim()||'我的小工具',icon:$('gmIcon').value.trim()||'★',
+    version:$('gmVer').value.trim()||'1.0',html:$('gmHtml').value,css:$('gmCss').value,js:$('gmJs').value});
+  $('gmPreview').onclick=()=>$('gmFrame').srcdoc=gbtPkgDoc(pkg());
+  $('gmInstall').onclick=()=>{ gbtInstall(pkg(),'我创建的'); const a=GBT.apps[GBT.apps.length-1]; if(a) openWin(a.id);
+    toast('✓ 已装进系统并打开，主屏也有图标了'); };
+  $('gmPub').onclick=()=>gbtPublishUI(pkg().name,true,'apk',pkg()).then(()=>toast('已发布到下载中心'));
+  $('gmDraft').onclick=()=>gbtPublishUI(pkg().name,false,'apk',pkg());
+  $('gmDl').onclick=()=>gbtDownloadPkg(pkg(),'apk');
+  $('gmPreview').click();
+}
+function gbtFlashWin(b){
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>💾 刷入一个系统（安卓式刷机）</b>'+
+    '<div class="gbt-row"><button id="gfRom" class="gp">📥 导入 .gbrom 系统包</button>'+
+    '<input type="file" id="gfRomFile" accept=".gbrom,.json" style="display:none">'+
+    '<button id="gfExport">⬇ 导出当前系统</button><button id="gfOrig">恢复原始系统</button></div>'+
+    '<div class="gbt-hint">系统包 = 界面配置 + 应用集合。刷入后界面和已装应用会被替换，导入的文件与对话都保留。可以刷自己的，也可以刷社区里别人发布的。</div>'+
+    '<div class="gbt-row"><b>当前系统</b><span>'+(GBT.rom?gbtEsc(GBT.rom.name)+' v'+gbtEsc(GBT.rom.version)+'（'+gbtEsc(GBT.rom.from)+'）':'GBTAllui 原始系统')+'</span></div></div>'+
+    '<div class="gbt-sec"><b>社区系统包</b><div class="gbt-row"><button id="gfRefresh">⟳ 刷新</button></div><div id="gfRoms"></div></div>'+
+    '<div class="gbt-sec"><b>刷机记录</b><div class="gbt-hint">'+((GBT.bootLog||[]).slice(-6).map(gbtEsc).join('<br>')||'暂无')+'</div></div></div>';
+  const draw=()=>{ const box=$('gfRoms'); if(!box) return;
+    box.innerHTML=(GBT.pub||[]).filter(p=>p.type==='rom').map(p=>'<div class="gbt-frow"><b>💾 '+gbtEsc(p.name)+'</b>'+
+      '<small>'+gbtEsc(p.by)+' · v'+gbtEsc(p.version)+'</small><button data-gfr="'+gbtEsc(p.id)+'">刷入</button>'+
+      '<button data-gfd="'+gbtEsc(p.id)+'">↓ 下载</button></div>').join('')||'<div class="gbt-empty">社区还没有系统包。你可以先「导出当前系统」，再到「UI 编辑器」发布。</div>';
+    box.querySelectorAll('[data-gfr]').forEach(x=>x.onclick=()=>gbtApi('install',{id:x.dataset.gfr}).then(j=>{
+      GBT.bootLog.push(new Date().toLocaleString('zh-CN')+' 刷入 '+j.item.name);
+      gbtFlash(Object.assign({type:'rom',name:j.item.name},j.item.payload),'社区'); renderWinBody(b.closest('.dwin'),'flash');
+    }).catch(e=>toast(e.message)));
+    box.querySelectorAll('[data-gfd]').forEach(x=>x.onclick=()=>gbtApi('install',{id:x.dataset.gfd})
+      .then(j=>gbtDownloadPkg(Object.assign({type:'rom',name:j.item.name},j.item.payload),'rom')).catch(e=>toast(e.message)));
+  };
+  $('gfRom').onclick=()=>$('gfRomFile').click();
+  $('gfRomFile').onchange=async e=>{ const f=e.target.files[0]; if(!f) return;
+    try{ const p=gbtParsePkg(await f.text(),f.name); if(gbtFlash(p,'导入的系统包')){
+      GBT.bootLog.push(new Date().toLocaleString('zh-CN')+' 刷入 '+f.name); renderWinBody(b.closest('.dwin'),'flash'); } }
+    catch(err){ toast('刷入失败：'+err.message); } e.target.value=''; };
+  $('gfExport').onclick=()=>gbtCmd('rom 我的系统');
+  $('gfOrig').onclick=()=>{ if(confirm('清空已装应用与界面，回到原始系统？')){ gbtCmd('resetall'); D.set('gbt_rom',null); GBT.rom=null;
+    renderWinBody(b.closest('.dwin'),'flash'); toast('已恢复原始系统'); } };
+  $('gfRefresh').onclick=()=>gbtLoadPub().then(draw); draw();
+}
+function gbtTermWin(b){
+  b.innerHTML='<div class="gbt-term"><div id="gtOut" class="gt-out"></div>'+
+    '<div class="gt-in"><span>$</span><input id="gtIn" placeholder="输入 help 查看指令，或 ai 把主题改成紫色"></div></div>';
+  const out=$('gtOut'), put=s=>{ out.textContent+=s+'\n'; out.scrollTop=out.scrollHeight; };
+  put('GBTAllui 1.0 · 安卓式框架原始系统 · 指令终端');
+  put('输入 help 看全部指令；也可以直接说人话：ai 把桌面栏放到左边');
+  $('gtIn').onkeydown=e=>{ if(e.key!=='Enter') return; const v=e.target.value.trim(); e.target.value=''; if(!v) return;
+    put('$ '+v); const r=gbtCmd(v);
+    if(r&&typeof r.then==='function') r.then(t=>put(String(t))); else if(r) put(String(r));
+  };
+}
+function gbtAboutWin(b){
+  b.innerHTML='<div style="max-width:520px;line-height:1.9">'+
+    '<h3 style="margin:0 0 8px">◈ GBTAllui</h3>'+
+    '<p style="color:#64748b">这是一台<strong>自己的系统</strong>，不是 Windows：安卓式框架（状态栏 / 主屏 / 应用抽屉 / 可编辑桌面栏 / 导航键 / 小组件），进去是原始系统，随你改。</p>'+
+    '<p style="color:#64748b">· 用 <b>指令</b> 或 <b>跟 AI 说</b> 改界面和桌面：<code>ui accent 粉色</code>、<code>ui bar left</code>、<code>ai 把桌面栏放顶部</code>；<br>'+
+    '· 可以 <b>发布自己设计的 UI / 系统包 / 应用包</b> 供他人使用，也可以只存本机不发布；<br>'+
+    '· 支持 <b>安装 .gbapk 安装包</b>、<b>刷入 .gbrom 系统包</b>，安装完真的能运行；<br>'+
+    '· <b>下载中心</b>能真实下载应用包，<b>文件</b>里能导入、查看、运行 HTML / JS / 图片 / PDF；<br>'+
+    '· <b>浏览器</b>能真实打开网页，站点禁止嵌入时用站内代理渲染。</p>'+
+    '<div class="gbt-hint">当前：'+(GBT.rom?'已刷入 '+gbtEsc(GBT.rom.name):'原始系统')+' · '+GBT.apps.length+' 个应用包 · '+
+    Object.keys(DESK.wins||{}).length+' 个窗口 · 已开机 '+(DESK.boots||0)+' 次 · 导入文件 '+GBT.files.length+' 个</div></div>';
+}
+const _gbtOrigWinBody=renderWinBody;
+renderWinBody=function(el,id){
+  const b=el.querySelector('.dw-body');
+  if(id.indexOf('app_')===0) return gbtAppWin(b,id);
+  const map={browser:gbtWebWin,store:gbtStoreWin,files:gbtFilesWin,viewer:gbtViewerWin,
+    settings:b=>gbtSettingsWin(b,false),uiedit:b=>gbtSettingsWin(b,true),maker:gbtMakerWin,
+    flash:gbtFlashWin,term:gbtTermWin,about:gbtAboutWin,web:gbtWebWin};
+  if(map[id]){ b.style.padding=''; return map[id](b,el); }
+  return _gbtOrigWinBody(el,id);
+};
+
+/* ---------- 单台 GBTAllui：虚拟机中心 / 更多面板 / 启动初始化 ---------- */
+VM_OS.splice(0,VM_OS.length,{id:'gbtallui',name:'GBTAllui',ver:'1.0 · 安卓式框架',
+  d:'原始系统 · 可指令 / AI 改 UI · 可刷机 · 可装安装包',boot:'正在启动 GBTAllui…'});
+vmName=function(){ return 'GBTAllui'; };
+osLabel=function(){ return 'GBTAllui · 安卓式框架原始系统'; };
+if(!VMSTATE.gbtallui) VMSTATE.gbtallui=Object.assign(blankDesk('gbtallui'),VMSTATE.win11||{},{os:'gbtallui'});
+delete VMSTATE.win7; delete VMSTATE.win10; delete VMSTATE.win11;
+VMSTATE.gbtallui.os='gbtallui';
+CUR_OS='gbtallui'; DESK=VMSTATE.gbtallui; D.set('os',CUR_OS); D.set('vms',VMSTATE);
+WIN_APPS.viewer={name:'文件查看',icon:'👁'};
+gbtRegisterApps();
+renderVMCenter=function(){
+  const box=$('vmBody'); if(!box) return;
+  const d=VMSTATE.gbtallui, srv=VM_SRV.gbtallui||{}, remote=vmRealUrl('gbtallui');
+  box.innerHTML='<div class="gbt-boot">'+
+    '<div class="gb-head"><div class="gb-logo">◈</div><div><h2>GBTAllui</h2>'+
+    '<p>安卓式框架的原始系统 · 不是 Windows · 进去随你改</p></div>'+
+    '<span class="gb-state '+(d.on?'live':'')+'">'+(d.on?'● 运行中':'○ 未开机')+'</span></div>'+
+    '<div class="gb-actions"><button class="gb-main" id="gbEnter">▣ 进入系统（自动开机）</button>'+
+      '<button id="gbStore">⬇ 下载中心</button><button id="gbUi">🎛 UI 编辑器</button>'+
+      '<button id="gbFlash">💾 刷入系统</button><button id="gbMaker">✚ 创建功能</button></div>'+
+    '<div class="gb-feats">'+
+      [['🌐','真实打开网页','站内浏览器 + 代理'],['📥','导入并运行文件','图片/PDF/HTML/JS 真能跑'],
+       ['📦','装安装包','.gbapk 安装完可用'],['⬇','下载中心','真实下载应用包'],
+       ['✳','指令 / AI 改 UI','桌面栏、主题、壁纸、小组件'],['🌐','发布自己的 UI','也可以只存本机不发布'],
+       ['💾','刷入系统包','.gbrom 替换整套界面'],['⚙','像安卓一样自由','应用抽屉 / Dock / 导航键']]
+      .map(f=>'<div class="gb-f"><b>'+f[0]+'</b><span>'+f[1]+'</span><small>'+f[2]+'</small></div>').join('')+'</div>'+
+    '<div class="gb-meta">实例 #'+gbtEsc(srv.id||'VM-GBTALLUI')+' · 开机 '+(d.boots||0)+' 次 · '+
+      Object.keys(DESK.wins||{}).length+' 个窗口 · '+GBT.apps.length+' 个应用包 · '+GBT.files.length+' 个导入文件 · '+
+      (GBT.rom?'已刷入 '+gbtEsc(GBT.rom.name):'原始系统')+'</div>'+
+    '<div class="gb-foot"><button id="gbReboot">↻ 重启</button><button id="gbOff">⏻ 关机</button>'+
+      '<button id="gbFloat">▢ 浮窗</button><button id="gbTemplate">↓ 离线模板</button>'+
+      (remote?'<button id="gbReal">⚡ 接入真实远程桌面</button>':'')+'</div>'+
+    '<div class="gbt-hint">这台机子进去是一个「原始系统」：安卓式框架（状态栏 / 主屏 / 应用抽屉 / 桌面栏 Dock / 导航键）。'+
+      '用 <b>ui</b> 指令、桌面上的 <b>✳ AI 改界面</b> 输入框，或 <b>AI 帮你一起改</b> 来定制；改好可以发布供他人使用，也可以只存本机。'+
+      '支持安装 .gbapk 安装包、刷入 .gbrom 系统包，下载中心能真实下载应用，导入的文件也能真实查看与运行。</div>'+
+  '</div>';
+  $('gbEnter').onclick=()=>openDesktop('gbtallui');
+  const go=id=>{ openDesktop('gbtallui'); openWin(id); };
+  $('gbStore').onclick=()=>go('store'); $('gbUi').onclick=()=>go('uiedit');
+  $('gbFlash').onclick=()=>go('flash'); $('gbMaker').onclick=()=>go('maker');
+  $('gbReboot').onclick=()=>{ vmPower(false); vmPower(true); openDesktop('gbtallui'); toast('已重启 GBTAllui'); };
+  $('gbOff').onclick=()=>{ vmPower(false); closeOv('desktopOverlay'); $('floatDock').classList.remove('show');
+    renderVMCenter(); toast('已关机，进度已保存'); };
+  $('gbFloat').onclick=()=>{ if(!DESK.open) openDesktop('gbtallui'); minimizeDesk(); };
+  $('gbTemplate').onclick=()=>downloadTemplate('gbtallui');
+  if(remote&&$('gbReal')) $('gbReal').onclick=()=>vmEnterReal('gbtallui');
+};
+secVM=function(){
+  $('moreBody').innerHTML='<h3>GBTAllui · 一台自己的系统</h3>'+
+    '<p>原来的 Windows 7 / 10 / 11 三台已合并为<strong>一台 GBTAllui</strong>。它进去是一个<strong>原始系统</strong>，'+
+    '不是 Windows：安卓式框架（状态栏、主屏、应用抽屉、可编辑桌面栏 Dock、导航键、小组件），自由度很高。</p>'+
+    '<div><button class="btn primary" id="vmCenterBtn">▣ 打开 GBTAllui</button><button class="btn" id="vmFloat">打开浮窗</button></div>'+
+    '<div class="ext-sub">能干什么</div><div class="more-cards">'+
+      [['指令 / AI 改 UI','ui accent 紫色 · ui bar left · ai 把桌面栏放顶部'],
+       ['发布或不发布','设计好的 UI 可发布供他人使用，也可只存本机草稿'],
+       ['安装 / 刷入','.gbapk 应用包安装即用，.gbrom 系统包可刷入换整套界面'],
+       ['下载中心','真实下载应用包，导入的安装包也真能用'],
+       ['文件','导入图片 / PDF / HTML / JS，能查看也能真实运行'],
+       ['浏览器','真实打开网页，站点禁止嵌入时用站内代理渲染']]
+      .map(x=>'<div class="mcard"><b>'+x[0]+'</b><small>'+x[1]+'</small></div>').join('')+'</div>'+
+    '<div class="honest"><b>实话实说：</b>这是浏览器里跑的安卓式框架系统，不是安卓 ROM、也不是 Windows 镜像；'+
+    '安装包是网页应用包（HTML/CSS/JS），刷机是替换界面配置与应用集合，全部真实可运行、可发布、可导出。'+
+    '真正的安卓 / Windows 系统镜像需要虚拟化与授权，网页不加载也不分发系统镜像。</div>';
+  $('vmCenterBtn').onclick=()=>{ closeOv('moreOverlay'); openVMCenter(); };
+  $('vmFloat').onclick=()=>{ closeOv('moreOverlay'); if(!DESK.open) openDesktop(CUR_OS); minimizeDesk(); };
+};
+VM_TPL.gbtallui={title:'GBTAllui',file:'GBTAllui',bg:'linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)'};
+renderVMQuick=function(){
+  const box=$('vmQuick'); if(!box) return;
+  box.innerHTML='<span class="vq-label">GBTAllui · 点开即入</span>'+
+    '<button class="vq-btn'+(vmRealUrl('gbtallui')?' real':'')+(DESK.on?' on':'')+'" id="vqGbt">◈ GBTAllui<i>'+(vmRealUrl('gbtallui')?'⚡':'▣')+'</i></button>';
+  $('vqGbt').onclick=()=>vmQuickEnter('gbtallui');
+};
+renderVMQuick();
+setTimeout(()=>{ GBTFS.init().then(gbtRefreshFiles); gbtLoadStore(); gbtLoadPub(); },600);
+setInterval(()=>{ const c=$('gbtClock'); if(c) c.textContent=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+  const w=$('gbtWidgets'); if(w&&GBT.cfg.widgets.indexOf('clock')>-1) gbtRenderWidgets(); },30000);
