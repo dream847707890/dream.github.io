@@ -202,7 +202,53 @@ const GPT_FREE=[
   ZG('gpt-oss-free','GPT-OSS 免费版','ChatGPT 免费','开源 · 免 Key','OpenAI 开源权重免费别名 · 本站免 Key 通道自动代跑'),
   ZG('chatgpt-go-free','ChatGPT Go 免费档','ChatGPT 免费','档位 · 免费别名','ChatGPT Go 免费档别名 · 本站免 Key 通道自动代跑')
 ];
-MODELS.push(...CN_FREE,...GPT_FREE);
+/* 第二批：更多国产免费版本（含各家真免费层与开源权重）+ 更多 ChatGPT / GPT 免费版本 */
+const CN_FREE2=[
+  ZG('deepseek-v3.2-free','DeepSeek V3.2 免费版','国内免费','国产 · 免费','DeepSeek V3.2 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('deepseek-r1-distill-free','DeepSeek R1 蒸馏版 免费','国内免费','国产 · 推理','R1 蒸馏开源权重免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('deepseek-coder-free','DeepSeek Coder 免费版','国内免费','国产 · 编程','DeepSeek 编程免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('doubao-pro-free','豆包 Pro 免费版','国内免费','字节 · 免费','豆包 Pro 免费额度别名 · 本站免 Key 通道自动代跑'),
+  ZG('doubao-lite-free','豆包 Lite 免费版','国内免费','字节 · 极速','豆包 Lite 免费额度别名 · 本站免 Key 通道自动代跑'),
+  ZG('kimi-k2-free','Kimi K2 免费版','国内免费','月之暗面 · 免费','Kimi K2 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('kimi-long-free','Kimi 长文本 免费版','国内免费','月之暗面 · 长文','Kimi 长文本免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('qwen3-free','通义千问 Qwen3 免费版','国内免费','阿里 · 开源','Qwen3 开源免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('qwen-max-free','Qwen Max 免费版','国内免费','阿里 · 免费','Qwen Max 免费额度别名 · 本站免 Key 通道自动代跑'),
+  ZG('qwen-coder-free','Qwen Coder 免费版','国内免费','阿里 · 编程','Qwen 编程免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('glm-4.6-free','智谱 GLM-4.6 免费版','国内免费','智谱 · 免费','GLM-4.6 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('glm-4-flash-free','GLM-4-Flash 免费版','国内免费','智谱 · 真免费API','智谱官方免费模型别名 · 本站免 Key 通道自动代跑'),
+  ZG('glm-z1-free','智谱 Z1 推理 免费版','国内免费','智谱 · 推理','GLM-Z1 免费推理层别名 · 本站免 Key 通道自动代跑'),
+  ZG('ernie-4.5-free','文心 4.5 免费版','国内免费','百度 · 免费','文心 4.5 免费额度别名 · 本站免 Key 通道自动代跑'),
+  ZG('ernie-speed-free','文心 Speed 免费版','国内免费','百度 · 极速','文心 Speed 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('hunyuan-large-free','腾讯混元 Large 免费版','国内免费','腾讯 · 免费','混元 Large 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('hunyuan-turbo-free','腾讯混元 Turbo 免费版','国内免费','腾讯 · 极速','混元 Turbo 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('minimax-m1-free','MiniMax M1 免费版','国内免费','MiniMax · 长文','MiniMax M1 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('step-3-free','阶跃 Step-3 免费版','国内免费','阶跃 · 免费','Step-3 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('spark-lite-free','讯飞星火 Lite 免费版','国内免费','讯飞 · 真免费API','星火 Lite 官方永久免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('baichuan2-free','百川 2 免费版','国内免费','百川 · 开源','Baichuan2 开源免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('internlm-free','书生浦语 InternLM 免费版','国内免费','上海AI实验室 · 开源','InternLM 开源免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('codegeex-free','CodeGeeX 免费版','国内免费','智谱 · 编程开源','CodeGeeX 开源免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('yi-lightning-free','Yi Lightning 免费版','国内免费','01.AI · 极速','Yi Lightning 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('minicpm-o-free','面壁 MiniCPM-o 免费版','国内免费','开源 · 端侧多模态','MiniCPM-o 开源免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('qwen-vl-free','Qwen VL 视觉 免费版','国内免费','阿里 · 视觉','Qwen VL 免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('sensechat-free','商汤日日新 免费版','国内免费','商汤 · 免费','日日新免费层别名 · 本站免 Key 通道自动代跑'),
+  ZG('360gpt-free','360 智脑 免费版','国内免费','360 · 免费','360 智脑免费层别名 · 本站免 Key 通道自动代跑')
+];
+const GPT_FREE2=[
+  ZG('gpt-6.2-free','GPT-6.2 免费版','ChatGPT 免费','6.2 · 免费别名','ChatGPT 6.2 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-6.1-free','GPT-6.1 免费版','ChatGPT 免费','6.1 · 免费别名','ChatGPT 6.1 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-6-luna-free','GPT-6 Luna 免费版','ChatGPT 免费','轻量 · 免费别名','GPT-6 Luna 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-5.5-free','GPT-5.5 免费版','ChatGPT 免费','5.5 · 免费别名','GPT-5.5 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-5.4-free','GPT-5.4 免费版','ChatGPT 免费','5.4 · 免费别名','GPT-5.4 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-5.4-mini-free','GPT-5.4 Mini 免费版','ChatGPT 免费','轻量 · 免费别名','GPT-5.4 Mini 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-5-nano-free','GPT-5 Nano 免费版','ChatGPT 免费','超轻 · 免费别名','GPT-5 Nano 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-4.1-mini-free','GPT-4.1 Mini 免费版','ChatGPT 免费','长上下文 · 免费别名','GPT-4.1 Mini 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-4o-mini-free','GPT-4o Mini 免费版','ChatGPT 免费','旧版 · 免费别名','GPT-4o Mini 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-oss-120b-free','GPT-OSS 120B 免费版','ChatGPT 免费','开源 · 免 Key','OpenAI 开源权重 120B 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('gpt-oss-20b-free','GPT-OSS 20B 免费版','ChatGPT 免费','开源 · 免 Key','OpenAI 开源权重 20B 免费别名 · 本站免 Key 通道自动代跑'),
+  ZG('chatgpt-free-instant','ChatGPT 免费版 · 即时','ChatGPT 免费','免费层 · 即时','ChatGPT 免费层即时别名 · 本站免 Key 通道自动代跑'),
+  ZG('chatgpt-free-think','ChatGPT 免费版 · 思考','ChatGPT 免费','免费层 · 推理','ChatGPT 免费层思考别名 · 本站免 Key 通道自动代跑')
+];
+MODELS.push(...CN_FREE,...GPT_FREE,...CN_FREE2,...GPT_FREE2);
 
 /* 用户自定义模型（localStorage 持久化） */
 function allModels(){ return MODELS.concat(S.custom.map(c=>({...c,custom:true,eff:c.eff||[],kind:c.kind||'chat'}))); }

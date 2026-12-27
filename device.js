@@ -213,6 +213,9 @@ const MORE_SECS=[
   {id:'mail',name:'✉ AI 邮箱'},
   {id:'mc',name:'⛏ 我的世界'},
   {id:'games',name:'▶ 小游戏'},
+  {id:'todo',name:'◷ 待办日历'},
+  {id:'notes',name:'✎ 笔记本'},
+  {id:'tools',name:'⌘ 快捷工具箱'},
   {id:'about',name:'ⓘ 能力边界'}
 ];
 let MORE_CUR='network';
@@ -223,7 +226,7 @@ function renderMore(){
     EXT_BTNS.map((b,i)=>'<button data-eb="'+i+'">⌁ '+esc(b.label)+'</button>').join('');
   $('moreNav').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ MORE_CUR=b.dataset.s; renderMore(); });
   $('moreNav').querySelectorAll('[data-eb]').forEach(b=>b.onclick=()=>{ try{ EXT_BTNS[+b.dataset.eb].fn(); }catch(e){ toast('扩展出错：'+e.message); } });
-  ({network:secNetwork,vm:secVM,cloudpc:secCloudPC,video:secVideo,progress:secProgress,browser:secBrowser,mail:secMail,mc:secMC,games:secGames,about:secAbout})[MORE_CUR]?.();
+  ({network:secNetwork,vm:secVM,cloudpc:secCloudPC,video:secVideo,progress:secProgress,browser:secBrowser,mail:secMail,mc:secMC,games:secGames,todo:secTodo,notes:secNotes,tools:secTools,about:secAbout})[MORE_CUR]?.();
 }
 function secNetwork(){
   const regions=[['cn','中国大陆'],['us','美国'],['jp','日本'],['sg','新加坡'],['de','德国'],['uk','英国'],['fr','法国'],['kr','韩国'],['au','澳大利亚'],['ca','加拿大'],['br','巴西'],['in','印度']];
@@ -548,6 +551,141 @@ function secVideo(){
     const u='https://www.youtube-nocookie.com/embed/'+id;
     closeOv('moreOverlay'); if(window.BrowserAPI&&window.BrowserAPI.open) window.BrowserAPI.open(u,'官方嵌入播放器'); else window.open(u,'_blank','noopener');
   };
+}
+/* ---------- 待办日历 ---------- */
+function secTodo(){
+  const todos=D.get('todos',[]), today=new Date().toISOString().slice(0,10);
+  const undone=todos.filter(t=>!t.done), over=undone.filter(t=>t.date&&t.date<today);
+  const f=D.get('todoFilter','all');
+  const list=todos.filter(t=> f==='today'?(t.date===today||(t.date&&t.date<today)):
+    f==='undone'?!t.done : f==='done'?t.done : true)
+    .sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999'))||String(a.time||'').localeCompare(String(b.time||'')));
+  const save=a=>{ D.set('todos',a); secTodo(); };
+  $('moreBody').innerHTML='<h3>待办日历</h3><p>完全在本机保存的日程与任务，可以按日期排、按状态筛，也能让 AI 把一件大事拆成可执行清单。</p>'+
+    '<div class="more-cards"><div class="mcard"><b>今天</b><small>'+todos.filter(t=>t.date===today&&!t.done).length+' 项待办</small></div>'+
+      '<div class="mcard"><b>逾期</b><small>'+over.length+' 项</small></div>'+
+      '<div class="mcard"><b>未完成</b><small>'+undone.length+' 项</small></div>'+
+      '<div class="mcard"><b>已完成</b><small>'+todos.filter(t=>t.done).length+' 项</small></div></div>'+
+    '<div class="tool-form"><input id="tdText" placeholder="要做什么？例如：完成数学卷子第 3 页">'+
+      '<input id="tdDate" type="date" value="'+today+'"><input id="tdTime" type="time">'+
+      '<select id="tdTag"><option>日常</option><option>学习</option><option>工作</option><option>生活</option></select>'+
+      '<button class="btn primary" id="tdAdd">添加</button></div>'+
+    '<div class="free-actions"><button class="btn '+(f==='all'?'primary':'')+'" data-tf="all">全部</button>'+
+      ['today','undone','done'].map(k=>'<button class="btn '+(f===k?'primary':'')+'" data-tf="'+k+'">'+({today:'今天',undone:'未完成',done:'已完成'}[k])+'</button>').join('')+
+      '<button class="btn" id="tdAi">✳ AI 帮我拆任务</button><button class="btn" id="tdClearDone">清除已完成</button></div>'+
+    '<div class="ext-sub">任务清单 <span>'+list.length+'</span></div>'+
+    '<div id="tdList">'+(list.length?list.map(t=>'<div class="todo-row '+(t.done?'done':'')+'">'+
+      '<input type="checkbox" data-tddone="'+t.id+'" '+(t.done?'checked':'')+'>'+
+      '<div class="td-main"><b>'+esc(t.text)+'</b><small>'+esc(t.date||'无日期')+' '+esc(t.time||'')+' · '+esc(t.tag||'日常')+'</small></div>'+
+      '<button class="btn" data-tddel="'+t.id+'">删除</button></div>').join(''):
+      '<div class="mail-empty">还没有任务。上面填一条，或点「AI 帮我拆任务」。</div>')+'</div>'+
+    '<div class="honest">数据只存在你本机浏览器（localStorage），不上传服务端；登录工作台账号后可用「设置 → 云同步」把会话带走，但待办本身不进云端。</div>';
+  $('tdAdd').onclick=()=>{ const v=$('tdText').value.trim(); if(!v){ toast('先写点内容'); return; }
+    todos.push({id:Date.now(),text:v,date:$('tdDate').value,time:$('tdTime').value,tag:$('tdTag').value,done:false}); save(todos); toast('已添加'); };
+  $('tdText').onkeydown=e=>{ if(e.key==='Enter') $('tdAdd').click(); };
+  $('moreBody').querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{ D.set('todoFilter',b.dataset.tf); secTodo(); });
+  $('moreBody').querySelectorAll('[data-tddone]').forEach(b=>b.onclick=()=>{
+    const t=todos.find(x=>String(x.id)===b.dataset.tddone); if(t) t.done=b.checked; save(todos); });
+  $('moreBody').querySelectorAll('[data-tddel]').forEach(b=>b.onclick=()=>save(todos.filter(x=>String(x.id)!==b.dataset.tddel)));
+  $('tdClearDone').onclick=()=>save(todos.filter(t=>!t.done));
+  $('tdAi').onclick=()=>{
+    const q=$('tdText').value.trim()||'准备一场期末考试复习';
+    toast('AI 正在拆解任务…');
+    miniAsk('把下面这件事拆成 6-9 条具体、可执行的小任务，每行一条，不要编号、不要解释、不要 Markdown 标记：'+q,
+      d=>{ const lines=String(d).split('\n').map(s=>s.replace(/^[\s\d.、\-*·]+/,'').trim()).filter(s=>s.length>2&&s.length<80);
+        if(!lines.length) return;
+        lines.slice(0,9).forEach(s=>todos.push({id:Date.now()+Math.random(),text:s,date:today,time:'',tag:'学习',done:false}));
+        D.set('todos',todos); secTodo(); toast('AI 已拆出 '+Math.min(lines.length,9)+' 条任务'); },
+      '你是任务规划助手，只输出每行一条的中文任务清单。');
+  };
+}
+/* ---------- 笔记本 ---------- */
+let NOTE_CUR=D.get('noteCur',null);
+function secNotes(){
+  const notes=D.get('notes',[]);
+  let cur=notes.find(n=>String(n.id)===String(NOTE_CUR))||notes[0];
+  const save=a=>{ D.set('notes',a); secNotes(); };
+  $('moreBody').innerHTML='<h3>笔记本</h3><p>本机保存的多篇笔记，支持搜索、导出 Markdown，以及让 AI 润色、总结或续写。</p>'+
+    '<div class="free-actions"><button class="btn primary" id="ntNew">＋ 新建笔记</button>'+
+      '<input id="ntSearch" class="ml-mini" placeholder="搜索标题或正文" style="flex:1;min-width:160px">'+
+      '<button class="btn" id="ntExport">↓ 导出 .md</button><button class="btn" id="ntDel">删除当前</button></div>'+
+    '<div class="note-cols"><div class="note-list" id="ntList"></div>'+
+      '<div class="note-edit"><input id="ntTitle" placeholder="笔记标题" value="'+esc(cur?cur.title:'')+'">'+
+        '<textarea id="ntText" rows="12" placeholder="在这里写…">'+esc(cur?cur.text:'')+'</textarea>'+
+        '<div class="free-actions"><button class="btn primary" id="ntSave">保存</button>'+
+          '<button class="btn" data-nai="润色">✳ 润色</button><button class="btn" data-nai="总结">✳ 总结</button>'+
+          '<button class="btn" data-nai="续写">✳ 续写</button><span id="ntState"></span></div>'+
+        '<div class="note-ai" id="ntAiOut"></div>'+
+        '<div class="free-actions"><button class="btn" id="ntApply">把 AI 结果应用为正文</button></div></div></div>'+
+    '<div class="honest">笔记保存在本机浏览器（localStorage），不上传服务端；导出的 .md 可以直接放进任何笔记软件。</div>';
+  const drawList=q=>{
+    const v=String(q||'').toLowerCase();
+    $('ntList').innerHTML=(notes.length?notes.filter(n=>!v||(n.title+' '+n.text).toLowerCase().includes(v)).map(n=>
+      '<div class="note-item '+(cur&&String(n.id)===String(cur.id)?'on':'')+'" data-nt="'+esc(n.id)+'"><b>'+esc(n.title||'无标题')+'</b>'+
+      '<small>'+esc(String(n.text||'').replace(/\s+/g,' ').slice(0,40))+'</small></div>').join(''):
+      '<div class="mail-empty">还没有笔记，点「新建笔记」。</div>');
+    $('ntList').querySelectorAll('[data-nt]').forEach(el=>el.onclick=()=>{ NOTE_CUR=el.dataset.nt; D.set('noteCur',NOTE_CUR); secNotes(); });
+  };
+  drawList();
+  $('ntSearch').oninput=e=>drawList(e.target.value);
+  $('ntNew').onclick=()=>{ const n={id:Date.now(),title:'新笔记',text:'',updatedAt:Date.now()};
+    notes.unshift(n); NOTE_CUR=n.id; D.set('noteCur',NOTE_CUR); save(notes); };
+  $('ntSave').onclick=()=>{ if(!cur){ toast('先新建一篇笔记'); return; }
+    cur.title=$('ntTitle').value.trim()||'无标题'; cur.text=$('ntText').value; cur.updatedAt=Date.now();
+    save(notes); toast('已保存'); };
+  $('ntDel').onclick=()=>{ if(!cur){ toast('没有可删除的笔记'); return; }
+    save(notes.filter(n=>String(n.id)!==String(cur.id))); };
+  $('ntExport').onclick=()=>{ if(!cur) return;
+    downloadBlob(new Blob(['# '+cur.title+'\n\n'+cur.text],{type:'text/markdown;charset=utf-8'}),
+      (cur.title||'笔记').replace(/[\\/:*?"<>|]/g,'_')+'.md'); toast('已导出'); };
+  $('moreBody').querySelectorAll('[data-nai]').forEach(b=>b.onclick=()=>{
+    const act=b.dataset.nai, text=$('ntText').value.trim(); if(!text){ toast('先写点内容'); return; }
+    $('ntState').textContent='AI '+act+'中…'; let out='';
+    miniAsk('请对下面这段文字做「'+act+'」处理，直接输出结果，不要解释、不要 Markdown 代码块标记：\n\n'+text.slice(0,4000),
+      d=>{ out+=d; $('ntAiOut').textContent=out; },'你是中文写作助手，只输出处理后的正文。');
+    setTimeout(()=>{ $('ntState').textContent=''; },7000);
+  });
+  $('ntApply').onclick=()=>{ const v=$('ntAiOut').textContent.trim(); if(!v){ toast('还没有 AI 结果'); return; }
+    $('ntText').value=v; toast('已应用为正文，记得点保存'); };
+}
+/* ---------- 快捷工具箱 ---------- */
+function secTools(){
+  $('moreBody').innerHTML='<h3>快捷工具箱</h3><p>纯本机运行的文本与数据小工具，不上传任何内容；也能让 AI 直接解释/翻译输入内容。</p>'+
+    '<div class="tk-grid"><div><div class="ext-sub">输入</div><textarea id="tkIn" rows="10" placeholder="粘贴文本、JSON、时间戳或 Base64…"></textarea></div>'+
+      '<div><div class="ext-sub">输出 <button class="btn" id="tkCopy" style="font-size:10px;padding:3px 8px">复制</button></div>'+
+      '<textarea id="tkOut" rows="10" placeholder="结果会显示在这里"></textarea></div></div>'+
+    '<div class="ext-sub">一键处理</div><div class="tool-btns">'+
+      [['count','字数统计'],['json','JSON 美化'],['minify','JSON 压缩'],['b64e','Base64 编码'],['b64d','Base64 解码'],
+       ['urle','URL 编码'],['urld','URL 解码'],['ts','时间戳 ⇄ 日期'],['reverse','反转字符'],['uniq','去重复行'],
+       ['upper','转大写'],['lower','转小写'],['lines','行号标注'],['ai','✳ AI 解释 / 翻译']]
+        .map(t=>'<button class="btn" data-tk="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>'+
+    '<div class="honest">时间戳工具用你本机时区；Base64 / URL 编解码支持中文；JSON 工具会先校验格式再格式化。AI 解释走本站免费通道。</div>';
+  const out=v=>{ $('tkOut').value=String(v); };
+  $('tkCopy').onclick=()=>{ try{ navigator.clipboard.writeText($('tkOut').value).catch(()=>{}); toast('已复制结果'); }catch(_){} };
+  const tools={
+    count:v=>{ const zh=(v.match(/[\u4e00-\u9fa5]/g)||[]).length, words=(v.match(/[A-Za-z0-9_]+/g)||[]).length;
+      return '字符 '+v.length+' · 中文 '+zh+' 字 · 英文词 '+words+' · 行 '+v.split('\n').length+' · 字节 '+new Blob([v]).size; },
+    json:v=>JSON.stringify(JSON.parse(v),null,2),
+    minify:v=>JSON.stringify(JSON.parse(v)),
+    b64e:v=>btoa(unescape(encodeURIComponent(v))),
+    b64d:v=>decodeURIComponent(escape(atob(v.trim()))),
+    urle:v=>encodeURIComponent(v),
+    urld:v=>decodeURIComponent(v),
+    ts:v=>{ const s=v.trim(); if(/^\d{10,13}$/.test(s)){ const n=s.length===10?+s*1000:+s;
+        return new Date(n).toLocaleString('zh-CN')+'  （时间戳 '+s+'）'; }
+      const d=new Date(s); return isNaN(d)?'无法识别日期':String(d.getTime())+'  （毫秒时间戳）'; },
+    reverse:v=>[...v].reverse().join(''),
+    uniq:v=>[...new Set(v.split('\n'))].join('\n'),
+    upper:v=>v.toUpperCase(),
+    lower:v=>v.toLowerCase(),
+    lines:v=>v.split('\n').map((l,i)=>String(i+1).padStart(3,' ')+' | '+l).join('\n')
+  };
+  $('moreBody').querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{
+    const v=$('tkIn').value, k=b.dataset.tk;
+    if(k==='ai'){ if(!v.trim()){ toast('先输入内容'); return; } let o=''; out('AI 正在处理…');
+      miniAsk('请解释或翻译下面这段内容，用中文简洁回答：\n\n'+v.slice(0,4000),d=>{ o+=d; out(o); }); return; }
+    try{ out(tools[k](v)); }catch(e){ out('处理失败：'+((e&&e.message)||e)); }
+  });
 }
 function secAbout(){
   $('moreBody').innerHTML='<h3>能力边界 · 哪些是真的，哪些做不到</h3>'+

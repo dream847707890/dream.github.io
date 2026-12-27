@@ -688,6 +688,58 @@ body.dark .chan-tag.demo{background:#4a3512;color:#fcd34d}
 @media(max-width:900px){.mail-login-grid{grid-template-columns:1fr}}
 .ml-forgot{margin-top:8px;font-size:11px;color:var(--fg3);background:transparent;border-color:transparent}
 .ml-forgot:hover{background:var(--hover)}
+/* 完整 Webmail */
+.mail-toolbar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:10px 0 8px}
+.mail-toolbar .btn{font-size:11.5px;padding:7px 11px}
+.ml-mini{padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);font-size:11.5px;outline:none;min-width:130px}
+#miSearch{flex:1;min-width:180px}
+.ml-hint{font-size:10.5px;color:var(--fg3)}
+.mail-bulk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 9px;border:1px solid var(--border);border-radius:9px;background:var(--panel);margin-bottom:9px}
+.mail-bulk .btn{font-size:10.5px;padding:4px 9px}
+.mail-bulk input[type=checkbox],.mi-line input[type=checkbox]{width:13px;height:13px;accent-color:var(--accent);cursor:pointer}
+#miSel{font-size:10.5px;color:var(--fg3);margin-left:auto}
+.mi-line{display:flex;align-items:center;gap:6px;font-size:11.5px}
+.mi-line b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mi-line small{font-size:10px;color:var(--fg3);white-space:nowrap}
+.mi-star{border:none;background:transparent;color:var(--fg3);cursor:pointer;font-size:14px;padding:0 2px;line-height:1}
+.mi-star.on{color:#f59e0b}
+.mail-item.unread .mi-sub{font-weight:800}
+.mail-item.unread{border-left:2px solid var(--accent)}
+.mi-att{font-size:10px;color:var(--fg3)}
+.mi-pin{font-size:9.5px;color:var(--accent);border:1px solid var(--accent);border-radius:5px;padding:0 4px;margin-left:4px}
+.mi-labels{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
+.mi-labels span{font-size:9.5px;color:var(--accent);background:var(--accent-soft);border-radius:5px;padding:1px 5px}
+.mv-atts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0;font-size:11.5px}
+.mv-atts .btn{font-size:10.5px;padding:4px 9px}
+.mc-atts{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.mc-att{font-size:10.5px;border:1px solid var(--border);border-radius:7px;padding:3px 7px;color:var(--fg2)}
+.mc-att button{border:none;background:transparent;color:var(--fg3);cursor:pointer;font-size:12px}
+/* 新增模块：待办 / 笔记 / 工具箱 */
+.tool-form{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.tool-form input,.tool-form select{padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);font-size:12px;outline:none}
+.tool-form #tdText{flex:1;min-width:200px}
+.tool-form .btn{font-size:11.5px;padding:8px 13px}
+.todo-row{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;margin-bottom:7px;background:var(--panel)}
+.todo-row input[type=checkbox]{width:14px;height:14px;accent-color:var(--accent);cursor:pointer}
+.todo-row.done .td-main b{text-decoration:line-through;color:var(--fg3)}
+.td-main{flex:1;min-width:0}
+.td-main b{font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-main small{font-size:10px;color:var(--fg3)}
+.todo-row .btn{font-size:10.5px;padding:4px 9px}
+.note-cols{display:flex;gap:10px;margin-top:10px;min-height:330px}
+.note-list{width:220px;flex:0 0 220px;max-height:400px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
+.note-item{padding:9px 11px;border-bottom:1px solid var(--border);cursor:pointer}
+.note-item:hover,.note-item.on{background:var(--hover)}
+.note-item b{font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-item small{font-size:10px;color:var(--fg3);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+.note-edit{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.note-edit input,.note-edit textarea,.tk-grid textarea{width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);font-size:12px;outline:none;resize:vertical}
+.note-ai{min-height:60px;max-height:180px;overflow:auto;padding:10px;border:1px dashed var(--border);border-radius:9px;font-size:12px;line-height:1.8;white-space:pre-wrap;color:var(--fg2)}
+.tk-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.tk-grid textarea{min-height:210px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6}
+.tool-btns{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
+.tool-btns .btn{font-size:11px;padding:6px 10px}
+@media(max-width:900px){.note-cols,.tk-grid{grid-template-columns:1fr;flex-direction:column}.note-list{width:100%;flex:1;max-height:180px}}
 
 /* 字号 / 紧凑模式（我的 → 设置） */
 .messages,.md,.composer textarea,.welcome p{font-size:var(--uiFont,14px)}

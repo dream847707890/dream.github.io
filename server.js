@@ -129,14 +129,19 @@ async function relayChat(req, res, body) {
   } finally { clearTimeout(timer); }
 }
 
-/* ---------- 站内自建邮箱 ----------
-   账号、会话、邮件都由本站服务端保存（data/mail.json），完全不外接 QQ/163/Gmail 等外部邮箱。
-   站内域名 @gptall.mail：可登录、可收发站内邮件、可收验证码，但不接入互联网邮件投递。*/
+/* ---------- 站内自建邮箱（完整 Webmail） ----------
+   账号 / 会话 / 邮件 / 附件 / 通讯录 / 设置都由本站服务端保存（data/mail.json），
+   完全不外接 QQ / 163 / Gmail 等外部邮箱。站内域名 @gptall.mail。
+   一封邮件对每个账号有独立 per 状态（文件夹 / 已读 / 星标 / 置顶 / 标签），
+   所以多收件人、抄送、删除进回收站、跨设备登录同步都能正确工作。 */
 const MAIL_DOMAIN = 'gptall.mail';
 const MAIL_FILE = path.join(ROOT, 'data', 'mail.json');
 const crypto = require('crypto');
-let MDB = { users: {}, sessions: {}, mails: [] };
+const MAIL_MAX_ATT = 4 * 1024 * 1024;   // 单封附件累计上限
+const MAIL_MAX_MAILS = 4000;
+let MDB = { users: {}, sessions: {}, mails: [], contacts: {}, settings: {} };
 try { MDB = Object.assign(MDB, JSON.parse(fs.readFileSync(MAIL_FILE, 'utf8'))); } catch (_) {}
+MDB.contacts = MDB.contacts || {}; MDB.settings = MDB.settings || {};
 function mailSave() {
   try { fs.mkdirSync(path.dirname(MAIL_FILE), { recursive: true });
     fs.writeFileSync(MAIL_FILE, JSON.stringify(MDB)); } catch (e) { console.error('mail save:', e.message); }
@@ -149,15 +154,54 @@ function mCheckPass(pass, stored) {
 }
 function mToken() { return crypto.randomBytes(24).toString('hex'); }
 function mUser(token) { const e = MDB.sessions[token]; return e && MDB.users[e] ? { email: e, u: MDB.users[e] } : null; }
-function mMail(from, to, subject, text) {
-  const m = { id: 'm' + Date.now() + crypto.randomBytes(3).toString('hex'),
-    from, to, subject: String(subject || '(无主题)').slice(0, 200), text: String(text || '').slice(0, 20000),
-    date: new Date().toISOString(), read: false };
+function mNeed(res, b) { const x = mUser(b.token); if (!x) { fail(res, new Error('登录状态已失效，请重新登录'), 401); return null; } return x; }
+function mAddr(a) {
+  a = String(a || '').trim().toLowerCase();
+  if (a && !a.includes('@')) a += '@' + MAIL_DOMAIN;
+  return a;
+}
+function mAddrList(v) {
+  return String(v || '').split(/[,;，；\s]+/).map(x => x.trim()).filter(Boolean).map(mAddr)
+    .filter((x, i, arr) => x && arr.indexOf(x) === i).slice(0, 20);
+}
+function mAttachments(list) {
+  if (!Array.isArray(list)) return [];
+  let total = 0; const out = [];
+  for (const a of list) {
+    const name = String((a && a.name) || '附件').slice(0, 120).replace(/[\\/\r\n]/g, '_');
+    const data = String((a && a.data) || '');
+    const size = Number(a && a.size) || Math.floor(data.length * 0.75);
+    if (!data || total + size > MAIL_MAX_ATT) continue;
+    total += size;
+    out.push({ name, type: String((a && a.type) || 'application/octet-stream').slice(0, 100), size, data });
+  }
+  return out.slice(0, 10);
+}
+function mMail(from, toList, ccList, subject, text, opts) {
+  opts = opts || {};
+  const m = { id: 'm' + Date.now() + crypto.randomBytes(4).toString('hex'),
+    from, fromName: opts.fromName || '', to: toList || [], cc: ccList || [],
+    subject: String(subject || '(无主题)').slice(0, 200), text: String(text || '').slice(0, 50000),
+    date: new Date().toISOString(),
+    thread: opts.thread || ('t' + Date.now() + crypto.randomBytes(3).toString('hex')),
+    replyTo: opts.replyTo || null, attachments: mAttachments(opts.attachments), per: {} };
+  m.per[from] = { box: opts.draft ? 'drafts' : 'sent', read: true, star: false, pinned: false, labels: [] };
+  if (!opts.draft) [...(toList || []), ...(ccList || [])].forEach(e => {
+    if (!m.per[e]) m.per[e] = { box: 'inbox', read: false, star: false, pinned: false, labels: [] };
+  });
   MDB.mails.push(m);
-  if (MDB.mails.length > 2000) MDB.mails = MDB.mails.slice(-2000);
+  if (MDB.mails.length > MAIL_MAX_MAILS) MDB.mails = MDB.mails.slice(-MAIL_MAX_MAILS);
   return m;
 }
-function mNeed(res, b) { const x = mUser(b.token); if (!x) { fail(res, new Error('登录状态已失效，请重新登录'), 401); return null; } return x; }
+function mFlat(m, email, full) {
+  const p = m.per[email] || {}, { per, ...r } = m;
+  return Object.assign(r, { toStr: (m.to || []).join(', '), ccStr: (m.cc || []).join(', '),
+    read: !!p.read, star: !!p.star, pinned: !!p.pinned, box: p.box || 'none', labels: p.labels || [],
+    attachments: (m.attachments || []).map(a => full ? a : { name: a.name, type: a.type, size: a.size }) });
+}
+function mSettings(e) {
+  return Object.assign({ displayName: '', signature: '', autoReply: false, autoReplyText: '' }, MDB.settings[e] || {});
+}
 function mailRegister(res, b) {
   const name = String(b.name || '').trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
   if (name.length < 3 || name.length > 24) return fail(res, new Error('账号名需 3–24 位字母、数字、下划线或点'));
@@ -169,16 +213,17 @@ function mailRegister(res, b) {
   MDB.users[email] = { email, phone: String(b.phone || '').replace(/\D/g, '').slice(0, 20),
     hash: salt + ':' + mHash(pass, salt), createdAt: new Date().toISOString() };
   const token = mToken(); MDB.sessions[token] = email;
-  mMail('system@' + MAIL_DOMAIN, email, '欢迎使用 AI 邮箱',
-    '你的站内邮箱已创建成功。\n账号：' + email + '\n\n这个邮箱由本站直接创建和管理，不外接 QQ / 163 / Gmail 等外部邮箱。' +
-    '你可以登录、收发站内邮件、用「模拟注册」收到验证码；AI 与你共用这个账号，能直接读出验证码。\n\n' +
-    '注意：@' + MAIL_DOMAIN + ' 是站内域名，只在本站邮箱系统内投递，不能接收来自互联网的外部邮件。');
+  mMail('system@' + MAIL_DOMAIN, [email], [], '欢迎使用 AI 邮箱',
+    '你的站内邮箱已创建成功。\n账号：' + email + '\n\n' +
+    '这里和 QQ 邮箱一样：账号密码登录、收件箱/星标/草稿/已发送/回收站、多收件人与抄送、附件、搜索、通讯录、签名与自动回复，' +
+    '还能用「模拟注册」收到真实投递的验证码；AI 与你共用这个账号，能直接读出验证码并代发邮件。\n\n' +
+    '账号、密码、会话、邮件、附件都由本站服务端保存，换设备登录同一个账号内容仍在。\n\n' +
+    '注意：@' + MAIL_DOMAIN + ' 是站内域名，只在本站账号之间投递，不能接收来自互联网的外部邮件。');
   mailSave();
   send(res, 200, JSON.stringify({ ok: true, email, token, domain: MAIL_DOMAIN }));
 }
 function mailLogin(res, b) {
-  let email = String(b.email || '').trim().toLowerCase();
-  if (!email.includes('@')) email += '@' + MAIL_DOMAIN;
+  const email = mAddr(b.email);
   const u = MDB.users[email];
   if (!u || !mCheckPass(b.pass || '', u.hash)) return fail(res, new Error('账号或密码不对'));
   const token = mToken(); MDB.sessions[token] = email; mailSave();
@@ -187,45 +232,154 @@ function mailLogin(res, b) {
 function mailLogout(res, b) { if (b.token) { delete MDB.sessions[b.token]; mailSave(); } send(res, 200, JSON.stringify({ ok: true })); }
 function mailBox(res, b) {
   const x = mNeed(res, b); if (!x) return;
-  const box = b.box === 'sent' ? 'sent' : 'inbox';
-  let list = box === 'sent' ? MDB.mails.filter(m => m.from.toLowerCase() === x.email)
-                            : MDB.mails.filter(m => m.to.toLowerCase() === x.email);
-  list = list.slice().reverse().slice(0, 100).map(m => ({ ...m }));
-  const users = Object.keys(MDB.users).filter(e => e !== x.email);
-  send(res, 200, JSON.stringify({ ok: true, email: x.email, box, mails: list, users, domain: MAIL_DOMAIN,
+  const e = x.email, box = ['inbox', 'star', 'sent', 'drafts', 'trash', 'all'].includes(b.box) ? b.box : 'inbox';
+  const q = String(b.q || '').trim().toLowerCase().slice(0, 100);
+  const all = MDB.mails.filter(m => m.per[e] && m.per[e].box !== 'none');
+  const counts = { inbox: 0, sent: 0, drafts: 0, trash: 0, star: 0, unread: 0 };
+  all.forEach(m => { const p = m.per[e];
+    if (p.box === 'inbox') { counts.inbox++; if (!p.read) counts.unread++; }
+    else if (p.box === 'sent') counts.sent++;
+    else if (p.box === 'drafts') counts.drafts++;
+    else if (p.box === 'trash') counts.trash++;
+    if (p.star && p.box !== 'trash') counts.star++;
+  });
+  let list = all.filter(m => { const p = m.per[e];
+    if (box === 'star') return p.star && p.box !== 'trash';
+    if (box === 'all') return p.box !== 'trash';
+    return p.box === box;
+  });
+  if (q) list = list.filter(m => [m.subject, m.text, m.from, m.fromName, (m.to || []).join(','),
+    (m.cc || []).join(','), (m.attachments || []).map(a => a.name).join(',')]
+    .join(' ').toLowerCase().includes(q));
+  list.sort((a, c) => {
+    const pa = a.per[e], pc = c.per[e];
+    if (!!pc.pinned !== !!pa.pinned) return pc.pinned ? 1 : -1;
+    return new Date(c.date) - new Date(a.date);
+  });
+  const quotaUsed = all.reduce((n, m) => n + (m.attachments || []).reduce((s, a) => s + (a.size || 0), 0), 0);
+  send(res, 200, JSON.stringify({ ok: true, email: e, box, domain: MAIL_DOMAIN,
+    mails: list.slice(0, 300).map(m => mFlat(m, e, false)), counts,
+    users: Object.keys(MDB.users).filter(v => v !== e),
+    contacts: MDB.contacts[e] || [], settings: mSettings(e),
+    quota: { used: quotaUsed, max: MAIL_MAX_ATT * 20 },
     account: { phone: x.u.phone, createdAt: x.u.createdAt } }));
 }
 function mailRead(res, b) {
   const x = mNeed(res, b); if (!x) return;
-  const m = MDB.mails.find(v => v.id === b.id && (v.to.toLowerCase() === x.email || v.from.toLowerCase() === x.email));
+  const m = MDB.mails.find(v => v.id === b.id && v.per[x.email]);
   if (!m) return fail(res, new Error('找不到这封邮件'));
-  m.read = true; mailSave();
-  send(res, 200, JSON.stringify({ ok: true, mail: m }));
+  m.per[x.email].read = true; mailSave();
+  send(res, 200, JSON.stringify({ ok: true, mail: mFlat(m, x.email, true) }));
+}
+function mailAction(res, b) {
+  const x = mNeed(res, b); if (!x) return;
+  const e = x.email, ids = Array.isArray(b.ids) ? b.ids.slice(0, 300) : [], act = String(b.act || '');
+  let n = 0;
+  ids.forEach(id => {
+    const m = MDB.mails.find(v => v.id === id && v.per[e]); if (!m) return;
+    const p = m.per[e];
+    if (act === 'read') p.read = true;
+    else if (act === 'unread') p.read = false;
+    else if (act === 'star' || act === 'unstar') p.star = act === 'star';
+    else if (act === 'pin') p.pinned = !p.pinned;
+    else if (act === 'trash') p.box = 'trash';
+    else if (act === 'restore') p.box = (m.from === e ? 'sent' : 'inbox');
+    else if (act === 'purge') {
+      delete m.per[e];
+      if (!Object.keys(m.per).length) MDB.mails = MDB.mails.filter(v => v !== m);
+    } else if (act === 'label') {
+      const l = String(b.label || '').slice(0, 20); p.labels = p.labels || [];
+      if (l && !p.labels.includes(l)) p.labels.push(l);
+    }
+    n++;
+  });
+  if (n) mailSave();
+  send(res, 200, JSON.stringify({ ok: true, count: n }));
+}
+function mailDraft(res, b) {
+  const x = mNeed(res, b); if (!x) return;
+  const e = x.email, id = String(b.id || '');
+  let d = id ? MDB.mails.find(m => m.id === id && m.per[e] && m.per[e].box === 'drafts') : null;
+  const to = mAddrList(b.to), cc = mAddrList(b.cc);
+  if (d) {
+    d.to = to; d.cc = cc; d.subject = String(b.subject || '').slice(0, 200);
+    d.text = String(b.text || '').slice(0, 50000); d.attachments = mAttachments(b.attachments);
+    d.date = new Date().toISOString();
+  } else {
+    d = mMail(e, to, cc, b.subject, b.text, { draft: true, attachments: b.attachments });
+  }
+  mailSave();
+  send(res, 200, JSON.stringify({ ok: true, id: d.id }));
 }
 function mailSend(res, b) {
   const x = mNeed(res, b); if (!x) return;
-  let to = String(b.to || '').trim().toLowerCase();
-  if (!to.includes('@')) to += '@' + MAIL_DOMAIN;
-  if (!MDB.users[to]) return fail(res, new Error('收件人 ' + to + ' 不是本站邮箱账号。站内邮箱只在本站账号之间投递，不外接外部邮箱。'));
-  const m = mMail(x.email, to, b.subject, b.text); mailSave();
-  send(res, 200, JSON.stringify({ ok: true, id: m.id, to }));
+  const e = x.email, to = mAddrList(b.to), cc = mAddrList(b.cc);
+  if (!to.length) return fail(res, new Error('请填至少一个收件人'));
+  const bad = [...to, ...cc].filter(a => !MDB.users[a] || !a.endsWith('@' + MAIL_DOMAIN));
+  if (bad.length) return fail(res, new Error('这些收件人不是本站账号：' + bad.join('、') + '。站内邮箱只在本站账号之间投递，不外接外部邮箱。'));
+  const st = mSettings(e);
+  let text = String(b.text || '');
+  if (st.signature && !text.includes(st.signature)) text += '\n\n--\n' + st.signature;
+  if (b.draftId) {
+    const d = MDB.mails.find(m => m.id === b.draftId && m.per[e] && m.per[e].box === 'drafts');
+    if (d) delete d.per[e];
+  }
+  const m = mMail(e, to, cc, b.subject, text,
+    { fromName: st.displayName, thread: b.thread || null, replyTo: b.replyTo || null, attachments: b.attachments });
+  let auto = 0;
+  [...new Set([...to, ...cc])].forEach(a => {
+    const s = MDB.settings[a];
+    if (s && s.autoReply && a !== e) {
+      mMail(a, [e], [], '自动回复：' + (m.subject || ''),
+        String(s.autoReplyText || '您好，我现在不方便回复，稍后会处理您的邮件。').slice(0, 5000),
+        { thread: m.thread });
+      auto++;
+    }
+  });
+  mailSave();
+  send(res, 200, JSON.stringify({ ok: true, id: m.id, to: to.join(', '), cc: cc.join(', '), autoReplies: auto, thread: m.thread }));
 }
-/* 模拟「用 AI 邮箱去注册一个东西」：向本站邮箱投递带验证码的邮件，AI 可从收件箱读到 */
+/* 模拟「用 AI 邮箱去注册一个东西」：真实投递一封带 6 位验证码的站内邮件 */
 function mailVerify(res, b) {
   const x = mNeed(res, b); if (!x) return;
   const site = String(b.site || '示例站点').trim().slice(0, 40).replace(/[<>]/g, '');
   const code = String(crypto.randomInt(100000, 999999));
-  mMail('noreply@' + MAIL_DOMAIN, x.email, site + ' · 注册验证码',
+  mMail('noreply@' + MAIL_DOMAIN, [x.email], [], site + ' · 注册验证码',
     '你（或 AI）正在用 ' + x.email + ' 注册 ' + site + '。\n本次验证码是 ' + code + '，10 分钟内有效。\n\n' +
-    '这是站内邮箱系统发出的真实站内邮件，AI 和你共用这个账号，可以直接读出这个验证码。');
+    '这是站内邮箱系统发出的真实站内邮件，AI 和你共用这个账号，可以直接读出这个验证码。',
+    { fromName: site + ' 安全中心' });
   mailSave();
   send(res, 200, JSON.stringify({ ok: true, sent: true, site }));
+}
+function mailContacts(res, b) {
+  const x = mNeed(res, b); if (!x) return;
+  const e = x.email, act = String(b.act || 'list'), addr = mAddr(b.email), name = String(b.name || '').slice(0, 40);
+  MDB.contacts[e] = MDB.contacts[e] || [];
+  if (act === 'add') {
+    if (!MDB.users[addr]) return fail(res, new Error(addr + ' 不是本站邮箱账号'));
+    if (!MDB.contacts[e].some(c => c.email === addr))
+      MDB.contacts[e].push({ email: addr, name: name || addr.split('@')[0] });
+  } else if (act === 'del') MDB.contacts[e] = MDB.contacts[e].filter(c => c.email !== addr);
+  mailSave();
+  send(res, 200, JSON.stringify({ ok: true, contacts: MDB.contacts[e] }));
+}
+function mailSettings(res, b) {
+  const x = mNeed(res, b); if (!x) return;
+  const e = x.email;
+  if (b.save) {
+    MDB.settings[e] = Object.assign(MDB.settings[e] || {}, {
+      displayName: String(b.displayName || '').slice(0, 40),
+      signature: String(b.signature || '').slice(0, 500),
+      autoReply: !!b.autoReply,
+      autoReplyText: String(b.autoReplyText || '').slice(0, 2000) });
+    mailSave();
+  }
+  send(res, 200, JSON.stringify({ ok: true, settings: mSettings(e) }));
 }
 
 /* ---------- 忘记密码（站内邮箱） ---------- */
 function mailRecover(res, b) {
-  let email = String(b.email || '').trim().toLowerCase();
-  if (!email.includes('@')) email += '@' + MAIL_DOMAIN;
+  const email = mAddr(b.email);
   const u = MDB.users[email];
   if (!u) return fail(res, new Error('没有这个邮箱账号'));
   const phone = String(b.phone || '').replace(/\D/g, '');
@@ -786,7 +940,11 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/mail/logout') return mailLogout(res, body);
       if (p === '/api/mail/box') return mailBox(res, body);
       if (p === '/api/mail/read') return mailRead(res, body);
+      if (p === '/api/mail/action') return mailAction(res, body);
+      if (p === '/api/mail/draft') return mailDraft(res, body);
       if (p === '/api/mail/send') return mailSend(res, body);
+      if (p === '/api/mail/contacts') return mailContacts(res, body);
+      if (p === '/api/mail/settings') return mailSettings(res, body);
       if (p === '/api/mail/verify') return mailVerify(res, body);
       if (p === '/api/mail/recover') return mailRecover(res, body);
       if (p === '/api/user/register') return userRegister(res, body);
