@@ -1446,5 +1446,5 @@ server.on('upgrade', (req, socket, head) => {
   if ((req.url || '').startsWith('/novnc/')) return EDGE.noVncUpgrade(req, socket, head);
   socket.destroy();
 });
-EDGE.ensureStack().catch(() => {});
+EDGE.startHealer();
 server.listen(PORT, '0.0.0.0', () => console.log('GPT All server on ' + PORT));

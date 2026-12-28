@@ -209,7 +209,7 @@ const MORE_SECS=[
   {id:'cloudpc',name:'☁ 官方云电脑'},
   {id:'video',name:'▶ 视频中心'},
   {id:'progress',name:'◷ 进度与浮窗'},
-  {id:'browser',name:'▤ AI 浏览器'},
+  {id:'browser',name:'🌐 浏览器（真 Edge）'},
   {id:'mail',name:'✉ AI 邮箱'},
   {id:'mc',name:'⛏ 我的世界'},
   {id:'games',name:'▶ 小游戏'},
@@ -451,14 +451,17 @@ function secGames(){
     if(b.dataset.game==='mc') openMore('mc'); else { openDesktop(CUR_OS); openWin(b.dataset.game==='2048'?'game2048':'vox'); } });
 }
 function secBrowser(){
-  $('moreBody').innerHTML='<h3>AI 浏览器 · 独立模块</h3>'+
-    '<p>点开后，当前网址<strong>不会跳转</strong>，而是在页面内展开一个带标签条的浏览器外壳：可以新建多个标签、在这些标签里开新页面、前进后退刷新、输入网址或搜索词、看 AI 结果页，全都还在这一个网址里。右侧有 AI 侧栏，顶部 ▣ 可把当前页存进虚拟机文档。</p>'+
-    '<div><button class="btn primary" id="mbOpen">▤ 打开 AI 浏览器</button><button class="btn" id="mbStart">打开起始页新标签</button></div>'+
-    '<div class="more-cards"><div class="mcard"><b>✓ 真实可用</b><small>多标签外壳与历史记录、站内起始页 / AI 搜索结果页、允许嵌入的站点直接显示、AI 侧栏问答、当前页存入虚拟机、标签持久化。</small></div>'+
-    '<div class="mcard"><b>✗ 网页做不到</b><small>在网页标签里启动一个真正的 Edge 进程；绕过 X-Frame-Options / CSP 强制嵌入任何网站；拦截跨域 iframe 内部触发的文件下载。</small></div></div>'+
-    '<div class="honest"><b>和真的 Edge 差在哪：</b>浏览器是本机程序，网页不能在自己内部再装一个浏览器进程；网站还能声明「禁止被嵌入」，这是浏览器安全规则，所有网页都得遵守。所以这里给的是<strong>浏览器外壳 + 可嵌入网页 + 站内 AI 结果页</strong>，最接近你要的"一个标签里跑 Edge"，但不是真的 Edge。遇到空白页可用「↗ 外部打开」或「✳ AI 代读」。</div>';
-  $('mbOpen').onclick=()=>{ closeOv('moreOverlay'); window.BrowserAPI&&window.BrowserAPI.open(); };
-  $('mbStart').onclick=()=>{ closeOv('moreOverlay'); window.BrowserAPI&&window.BrowserAPI.open('bs:start','新标签页'); };
+  $('moreBody').innerHTML='<h3>浏览器 · Microsoft Edge 真浏览器</h3>'+
+    '<p>这个栏目现在<strong>直接运行一个真的 Edge</strong>：服务端跑真实 Chromium（Xvfb 虚拟屏 → x11vnc → websockify → noVNC 串流），画面是真浏览器渲染出来的，地址栏 / 标签 / 后退 / 刷新 / 输入通过 CDP 驱动。所以<strong>不会被 X-Frame-Options 或 CSP 拦住</strong>，Bing、YouTube 这类禁止嵌入的站点也能正常打开。</p>'+
+    '<div><button class="btn primary" id="mbOpen">🌐 打开 Edge 真浏览器</button>'+
+    '<button class="btn" id="mbStart">打开起始页新标签</button>'+
+    '<button class="btn" id="mbOld">旧版 AI 浏览器外壳</button></div>'+
+    '<div class="more-cards"><div class="mcard"><b>✓ 真实可用</b><small>真实 Chromium 内核、多标签、任意网址、鼠标键盘实时交互、当前页装成系统应用 / 下载到本机；服务端掉线会自动重连并拉起串流栈。</small></div>'+
+    '<div class="mcard"><b>连接状态</b><small id="mbState">点击「打开 Edge 真浏览器」时会自动启动服务端串流栈，首次约需 3~6 秒。</small></div></div>'+
+    '<div class="honest"><b>为什么以前会弹 noVNC「未连接上服务器」：</b>串流用的 Xvfb / Chromium / x11vnc 是服务端进程，沙箱休眠后会被回收，而旧的启动判断被残留的 X11 socket 文件骗过，以为屏幕还在，于是 5900 端口没人监听，noVNC 就报「未准备好 / 重新连接」。现在改成真探测 + 每 12 秒自愈，打开时还会先主动拉起并等就绪再连。</div>';
+  $('mbOpen').onclick=()=>{ closeOv('moreOverlay'); gbtOpenEdgeOverlay(); };
+  $('mbStart').onclick=()=>{ closeOv('moreOverlay'); gbtOpenEdgeOverlay('https://www.bing.com'); };
+  $('mbOld').onclick=()=>{ closeOv('moreOverlay'); window.BrowserAPI&&window.BrowserAPI.open(); };
 }
 function secMail(){
   const a=window.MailAPI?window.MailAPI.account():{};
@@ -705,7 +708,7 @@ setTimeout(()=>{ renderVMQuick(); vmAutoLoad(); vmBootFromUrl(); },1500);
 $('deviceStripBtn').onclick=openDevice;
 $('closeDevice').onclick=()=>closeOv('deviceOverlay');
 $('openMore').onclick=()=>openMore('network');
-$('openBrowserBtn').onclick=()=>window.BrowserAPI&&window.BrowserAPI.open();
+$('openBrowserBtn').onclick=()=>gbtOpenEdgeOverlay();
 $('openMailBtn').onclick=()=>window.MailAPI&&window.MailAPI.open();
 $('closeMore').onclick=()=>closeOv('moreOverlay');
 renderDeviceStrip();
@@ -3103,7 +3106,7 @@ function edgeVncMode(){
     '&path='+encodeURIComponent(edgeWsPath())+'" '+
     'style="width:100%;height:100%;border:0;background:#0f172a"></iframe>';
 }
-function gbtEdgeWin(b){
+function gbtEdgeWin(b,initialUrl){
   b.style.padding='0';
   b.innerHTML='<div class="edg-shell">'+
     '<div class="edg-tabs" id="edgTabs"></div>'+
@@ -3113,6 +3116,7 @@ function gbtEdgeWin(b){
       '<input id="edgUrl" placeholder="输入网址，真实 Chromium 打开（不受 X-Frame-Options 限制）">'+
       '<button id="edgGo" class="gp" title="转到">→</button><button id="edgApp" title="把当前网页装成系统应用">⬇</button>'+
       '<button id="edgDl" title="下载网页到本机文件">📥</button><button id="edgMode" title="切换串流方式">⇄</button>'+
+      '<button id="edgRetry" title="重新连接服务端串流">⟳</button>'+
     '</div>'+
     '<div class="edg-view" id="edgView"></div>'+
     '<div class="edg-foot" id="edgFoot">正在连接服务端真实 Chromium…</div></div>';
@@ -3134,18 +3138,46 @@ function gbtEdgeWin(b){
   $('edgDl').onclick=()=>{ const u=$('edgUrl').value.trim()||'https://www.bing.com';
     gbtInstallFromUrl(u,'file').then(t=>$('edgFoot').textContent='✓ '+t)
       .catch(e=>$('edgFoot').textContent='✗ '+e.message); };
-  edgeVncMode();
-  edgeApi('state').then(j=>{
-    $('edgFoot').textContent='真实 Chromium '+j.tabs.length+' 个标签 · Xvfb '+(j.stack.xvfb?'✓':'✗')+
-      ' / x11vnc '+(j.stack.x11vnc?'✓':'✗')+' / websockify '+(j.stack.websockify?'✓':'✗');
-  }).catch(()=>{});
+  const foot=$('edgFoot');
+  const startEdge=()=>{
+    if(foot) foot.textContent='正在启动服务端真实 Chromium 串流栈…';
+    return edgeApi('start').then(j=>{
+      if($('edgView')&&!$('edgFrame')) edgeVncMode();
+      if(foot&&j.stack) foot.textContent='串流栈就绪 · Xvfb '+(j.stack.xvfb?'✓':'✗')+
+        ' / Chromium '+(j.stack.chromium?'✓':'✗')+' / x11vnc '+(j.stack.x11vnc?'✓':'✗');
+      return edgeApi('state');
+    }).then(j=>{
+      if(foot) foot.textContent='真实 Chromium '+j.tabs.length+' 个标签 · Xvfb '+(j.stack.xvfb?'✓':'✗')+
+        ' / x11vnc '+(j.stack.x11vnc?'✓':'✗')+' / websockify '+(j.stack.websockify?'✓':'✗');
+      EDGE.ready=true;
+      if(initialUrl) return edgeApi('nav',{url:initialUrl,targetId:EDGE.tab});
+    }).then(j=>{ if(j&&j.url&&$('edgUrl')) $('edgUrl').value=j.url; return edgeSync(); })
+      .catch(e=>{ if(foot) foot.textContent='串流栈启动失败：'+e.message+'（点 ⟳ 重新连接）'; });
+  };
+  if($('edgRetry')) $('edgRetry').onclick=()=>{
+    const f=$('edgFrame'); if(f) f.remove(); EDGE.ready=false;
+    startEdge(); toast('正在重新连接真实 Chromium…');
+  };
+  startEdge();
   edgeSync();
   clearInterval(EDGE.timer); EDGE.timer=setInterval(()=>{ if($('edgTabs')) edgeSync(); },5000);
-  /* noVNC 连不上自动降级到 CDP 截图流 */
+  /* noVNC 连不上：服务端自愈后重载一次，仍失败才降级到 CDP 截图流 */
   setTimeout(()=>{ const f=$('edgFrame'); if(!f||EDGE.mode!=='vnc') return;
     try{ const d=f.contentDocument, st=d&&d.querySelector('#noVNC_status');
-      if(st&&/error|fail/i.test(st.textContent||'')) { edgeFrameMode(); toast('VNC 通道不可用，已切到 CDP 截图流'); } }catch(_){}
-  },6000);
+      if(st&&/error|fail|未连接|disconnect/i.test(st.textContent||'')) {
+        if(!EDGE.retried){ EDGE.retried=true; edgeApi('start').then(()=>{ if($('edgFrame')) edgeVncMode(); }).catch(()=>{});
+          toast('串流未就绪，正在自动重连…'); setTimeout(()=>{ if(EDGE.mode==='vnc'&&!$('edgFrame')) edgeVncMode(); },4000); }
+        else { edgeFrameMode(); toast('VNC 通道不可用，已切到 CDP 截图流（仍是真实 Chromium）'); }
+      }
+    }catch(_){}
+  },8000);
+}
+/* 侧栏「浏览器」栏目：直接以 noVNC + CDP 方式运行真 Edge */
+function gbtOpenEdgeOverlay(url){
+  const ov=$('edgeOverlay'); if(!ov) return;
+  closeOv('browserOverlay'); openOv('edgeOverlay'); EDGE.retried=false;
+  const c=$('edgeClose'); if(c) c.onclick=()=>closeOv('edgeOverlay');
+  gbtEdgeWin($('edgeHost'),url||'');
 }
 /* 系统内「浏览器」入口直接就是 Edge 真浏览器，不再用 iframe 直连第三方站点 */
 GBT_SYS.browser={name:'Microsoft Edge',icon:'🌐'};

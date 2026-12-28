@@ -26,7 +26,7 @@
     <div class="chat-list" id="chatList"></div>
     <div class="side-foot">
       <button class="side-link" id="openMineBtn"><span>◉</span> 我的 <small id="mineDot"></small></button>
-      <button class="side-link" id="openBrowserBtn"><span>▤</span> AI 浏览器</button>
+      <button class="side-link" id="openBrowserBtn"><span>🌐</span> Edge 真浏览器</button>
       <button class="side-link" id="openMailBtn"><span>✉</span> AI 邮箱</button>
       <button class="side-link" id="openVM"><span>▣</span> GPT ALL OS <small>1 台</small></button>
       <button class="side-link" id="openDownload"><span>⇩</span> 网页版 / 桌面版下载 <small>打包签名</small></button>
@@ -376,6 +376,15 @@
     <div class="fd-chat" id="fdChat"></div>
     <div class="fd-input"><input id="fdAsk" placeholder="问模型这台电脑里的东西…"><button id="fdSend">↑</button></div>
     <div class="fd-actions"><button id="fdSendMain">发到主聊天</button><button id="fdOpenDesk">打开桌面</button></div>
+  </div>
+</div>
+
+<!-- Microsoft Edge 真浏览器：服务端 Chromium + noVNC 串流，侧栏「浏览器」栏目直接打开 -->
+<div class="overlay edge-overlay" id="edgeOverlay">
+  <div class="edge-panel">
+    <div class="edge-panel-head"><b>🌐 Microsoft Edge · 真浏览器</b>
+      <button class="icon-btn" id="edgeClose" title="关闭（标签会保留）">×</button></div>
+    <div id="edgeHost"></div>
   </div>
 </div>
 

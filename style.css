@@ -1336,3 +1336,10 @@ body.no-model-tag .msg-model,body.no-model-tag .chan-label,body.no-model-tag .re
 .desk.gbt[data-form="phone"] .desk-icons{top:196px;bottom:112px}
 .desk.gbt[data-form="phone"] .gbt-aibar{bottom:96px;width:calc(100% - 32px)}
 .desk.gbt[data-form="phone"] .gbt-nav{display:none}
+/* 侧栏「浏览器」栏目：真 Edge 串流弹层 */
+.edge-overlay{z-index:151;padding:14px}
+.edge-panel{width:min(1100px,96vw);height:min(760px,92dvh);display:flex;flex-direction:column;
+  background:#eef2f7;border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.edge-panel-head{flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:7px 12px;background:#fff;border-bottom:1px solid #e2e8f0;font-size:13px;color:#0f172a}
+#edgeHost{flex:1;min-height:0}
