@@ -9,6 +9,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const EDGE = require('./edgeos');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = __dirname;
@@ -1368,6 +1369,13 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204, '');
   const u = new URL(req.url, 'http://localhost');
   const p = u.pathname;
+  if (p.startsWith('/novnc/') || p === '/novnc') return EDGE.noVncHttp(req, res, p);
+  if (p.startsWith('/api/edge/')) {
+    if (req.method !== 'POST') return fail(res, new Error('请用 POST'), 405);
+    let eb; try { eb = await readJson(req, 2 * 1024 * 1024); } catch (e) { return fail(res, e); }
+    try { return send(res, 200, JSON.stringify(await EDGE.api(p.slice('/api/edge/'.length), eb))); }
+    catch (e) { return fail(res, e, 502); }
+  }
   if (p.startsWith('/api/')) {
     if (req.method !== 'POST') return fail(res, new Error('请用 POST'), 405);
     let body;
@@ -1434,4 +1442,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);
   return fail(res, new Error('不支持的请求'), 405);
 });
+server.on('upgrade', (req, socket, head) => {
+  if ((req.url || '').startsWith('/novnc/')) return EDGE.noVncUpgrade(req, socket, head);
+  socket.destroy();
+});
+EDGE.ensureStack().catch(() => {});
 server.listen(PORT, '0.0.0.0', () => console.log('GPT All server on ' + PORT));

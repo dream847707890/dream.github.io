@@ -1245,3 +1245,94 @@ body.no-model-tag .msg-model,body.no-model-tag .chan-label,body.no-model-tag .re
   .sys-tray .tr-vol,.sys-tray #sysTrayUp{display:none}
   .net-ap em{display:none}
 }
+
+/* ===== Microsoft Edge 真实浏览器（noVNC 串流 + CDP 驱动） ===== */
+.edg-shell{display:flex;flex-direction:column;height:100%;background:#eef2f7;font-size:11px}
+.edg-tabs{display:flex;gap:3px;align-items:flex-end;padding:4px 6px 0;background:#dfe5ee;overflow-x:auto;flex:0 0 auto}
+.edg-tabs button{display:flex;align-items:center;gap:5px;max-width:150px;padding:5px 9px;border-radius:8px 8px 0 0;
+  background:#d3dbe6;color:#334155;font-size:10.5px;white-space:nowrap;border:0;flex:0 0 auto}
+.edg-tabs button.on{background:#fff;color:#0f172a;box-shadow:0 -1px 4px rgba(0,0,0,.08)}
+.edg-tabs button span{overflow:hidden;text-overflow:ellipsis}
+.edg-tabs button i{font-style:normal;color:#64748b;padding:0 2px}
+.edg-tabs button i:hover{color:#dc2626}
+.edg-tabs #edgNew{background:transparent;font-size:14px;padding:3px 9px}
+.edg-bar{display:flex;gap:4px;align-items:center;padding:6px;background:#fff;border-bottom:1px solid #e2e8f0;flex:0 0 auto}
+.edg-bar button{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:7px;padding:5px 9px;font-size:12px;color:#334155;white-space:nowrap}
+.edg-bar button:hover{background:#dbeafe}
+.edg-bar button.gp{background:#0f766e;color:#fff;border-color:#0f766e}
+.edg-bar input{flex:1;min-width:80px;border:1px solid #cbd5e1;border-radius:99px;padding:6px 12px;font-size:11px;outline:none;background:#f8fafc}
+.edg-bar input:focus{border-color:#0f766e;background:#fff}
+.edg-view{flex:1;position:relative;min-height:0;background:#0f172a;overflow:hidden}
+.edg-foot{flex:0 0 auto;padding:4px 8px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#64748b;font-size:10px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){.edg-bar button{padding:4px 6px}.edg-tabs button{max-width:100px}}
+
+/* ===== 功能中心 / 应用管理 / 小程序容器 ===== */
+.fc-cats{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+.fc-cats button{font-size:10.5px;padding:5px 10px;border-radius:99px;background:#f1f5f9;border:1px solid #e2e8f0}
+.fc-cats button.on{background:var(--gAccent,#34d399);color:#04140f;border-color:var(--gAccent,#34d399)}
+.fc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:7px;margin-top:8px;max-height:52vh;overflow:auto}
+.fc-item{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.fc-item>span{font-size:19px;width:26px;text-align:center}
+.fc-item>div:nth-child(2){flex:1;min-width:0}
+.fc-item b{display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-item small{font-size:9.5px;color:#94a3b8}
+.fc-b{display:flex;gap:3px}
+.fc-b button{font-size:10px;padding:4px 6px;border-radius:7px;background:#f1f5f9}
+.fc-b button.gp{background:var(--gAccent,#34d399);color:#04140f}
+.tl-frame{width:100%;height:100%;border:0;display:block;background:#fff}
+.dw-resize{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;z-index:9;
+  background:linear-gradient(135deg,transparent 50%,rgba(100,116,139,.55) 50%)}
+@media(max-width:760px){.fc-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+
+/* ===== 手机形态：竖长屏 / 状态栏 / 手势导航 / Activity 全屏 ===== */
+.desk.gbt[data-form="phone"]{width:min(414px,94vw);height:min(860px,96vh);border-radius:38px;
+  border:9px solid #0b1220;box-shadow:0 0 0 3px #334155,0 30px 90px rgba(0,0,0,.7);position:relative}
+.desk.gbt[data-form="phone"] .desk-top{height:0;min-height:0;overflow:visible;z-index:12;background:transparent;border:0;padding:0}
+.desk.gbt[data-form="phone"] .desk-top>span{display:none}
+.desk.gbt[data-form="phone"] .desk-top-actions{position:absolute;right:16px;top:8px;opacity:.5}
+.desk.gbt[data-form="phone"] .desk-top-actions button{font-size:9px;width:18px;height:18px}
+.desk.gbt[data-form="phone"] .gbt-status{height:32px;padding:0 20px;font-size:11px;background:rgba(0,0,0,.12)}
+.desk.gbt[data-form="phone"] .gbt-status::after{content:"";position:absolute;top:6px;left:50%;transform:translateX(-50%);
+  width:76px;height:16px;border-radius:99px;background:rgba(0,0,0,.72);z-index:2}
+.desk.gbt[data-form="phone"] .gbt-status .gs-c{display:none}
+.desk.gbt[data-form="phone"] .desk-stage{background-size:cover}
+.desk.gbt[data-form="phone"] .desk-icons{top:44px;bottom:112px;left:12px;right:12px}
+.desk.gbt[data-form="phone"] .gbt-icon{font-size:10px}
+.desk.gbt[data-form="phone"] .gbt-icon .di{border-radius:calc(var(--gRadius) * 1.5)}
+.desk.gbt[data-form="phone"] .desk-taskbar{position:absolute;left:12px;right:12px;bottom:34px;height:56px;
+  border-radius:26px;background:rgba(255,255,255,.24);backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.3);
+  justify-content:center;padding:0 6px;z-index:8}
+.desk.gbt[data-form="phone"] .desk-tb-items{justify-content:center;flex:1;overflow-x:auto}
+.desk.gbt[data-form="phone"] .desk-tb-items button{font-size:10px;padding:5px 7px;border-radius:18px;
+  background:rgba(255,255,255,.18);border-color:transparent;max-width:92px;overflow:hidden;text-overflow:ellipsis}
+.desk.gbt[data-form="phone"] .desk-start,.desk.gbt[data-form="phone"] .desk-clock,
+.desk.gbt[data-form="phone"] .sys-tray,.desk.gbt[data-form="phone"] .tb-arrow{display:none}
+.phone-nav{position:absolute;left:0;right:0;bottom:4px;height:30px;display:flex;align-items:center;justify-content:space-around;
+  z-index:9;color:rgba(255,255,255,.85)}
+.phone-nav button{background:transparent;border:0;color:inherit;font-size:15px;width:60px;opacity:.8}
+.phone-nav button:hover{opacity:1;transform:scale(1.2)}
+.desk.gbt[data-form="phone"] .dwin,.desk.gbt[data-form="phone"] .dwin.max,
+.desk.gbt[data-form="phone"] .dwin.snap-left,.desk.gbt[data-form="phone"] .dwin.snap-right{
+  left:0!important;top:32px!important;width:100%!important;max-width:100%!important;
+  height:calc(100% - 32px)!important;max-height:100%!important;border-radius:0;z-index:20}
+.desk.gbt[data-form="phone"] .dwin .dw-head{height:40px;flex:0 0 40px}
+.desk.gbt[data-form="phone"] .desk-startmenu{left:8px;right:8px;bottom:34px;top:40px;width:auto;border-radius:26px}
+.desk.gbt[data-form="phone"][data-skin="harmony"] .desk-taskbar{background:rgba(30,40,120,.42)}
+.desk.gbt[data-form="phone"][data-skin="harmony"] .gbt-icon .di{border-radius:28px;background:rgba(255,255,255,.28)}
+.desk.gbt[data-form="phone"][data-skin="hyperos"] .desk-taskbar{background:rgba(255,170,90,.28)}
+.desk.gbt[data-form="phone"][data-skin="android"] .desk-taskbar{background:rgba(120,220,180,.24)}
+.desk.gbt[data-form="phone"] .sys-notify{left:8px;right:8px;top:36px;width:auto;border-radius:24px}
+@media(max-width:760px){
+  .desk.gbt[data-form="phone"]{height:96vh;width:min(390px,96vw);border-width:6px;border-radius:30px}
+}
+
+/* 手机形态：鸿蒙式大时钟 + 图标网格下移，避免与小组件/图标重叠 */
+.desk.gbt[data-form="phone"] .gbt-widgets{left:50%;right:auto;transform:translateX(-50%);top:54px;width:220px;text-align:center;gap:6px}
+.desk.gbt[data-form="phone"] .gw-tip,.desk.gbt[data-form="phone"] .gw-apps{display:none}
+.desk.gbt[data-form="phone"] .gw-clock{background:transparent;border:0;backdrop-filter:none;padding:0;text-shadow:0 3px 16px rgba(0,0,0,.4)}
+.desk.gbt[data-form="phone"] .gw-clock b{font-size:52px;font-weight:200;letter-spacing:-2px}
+.desk.gbt[data-form="phone"] .gw-clock small{font-size:11px;opacity:.9}
+.desk.gbt[data-form="phone"] .desk-icons{top:196px;bottom:112px}
+.desk.gbt[data-form="phone"] .gbt-aibar{bottom:96px;width:calc(100% - 32px)}
+.desk.gbt[data-form="phone"] .gbt-nav{display:none}
