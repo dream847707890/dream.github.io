@@ -867,7 +867,7 @@ body.no-model-tag .msg-model,body.no-model-tag .chan-label,body.no-model-tag .re
   .msg-load-more{display:block;width:100%;text-align:center;padding:8px;margin:0 0 10px;border:1px dashed var(--border);border-radius:8px;color:var(--fg3);font-size:12px}
 }
 
-/* ================= GBTAllui · 安卓式框架 ================= */
+/* ================= GPT ALL OS · 安卓式框架 ================= */
 .desk.gbt{background:var(--gWall,#0b3d2e)}
 .desk.gbt .desk-top{background:rgba(0,0,0,.28);color:rgba(255,255,255,.85);backdrop-filter:blur(6px);z-index:6}
 .desk.gbt .desk-stage{background:var(--gWall);background-size:cover;background-position:center}
@@ -1162,7 +1162,7 @@ body.no-model-tag .msg-model,body.no-model-tag .chan-label,body.no-model-tag .re
 .desk.gbt[data-skin="android"] .desk-tb-items button{border-radius:20px;background:rgba(66,133,244,.16)}
 .desk.gbt[data-skin="android"] .dwin{border-radius:24px}.desk.gbt[data-skin="android"] .gbt-icon .di{border-radius:26px}
 @media(max-width:760px){
-  .sys-tray .tr-net,.sys-tray .tr-vol,.sys-tray #sysTrayUp{display:none}
+  .sys-tray .tr-vol,.sys-tray #sysTrayUp{display:none}
   .dwin.snap-left,.dwin.snap-right{width:100%!important;max-width:100%!important;left:0!important}
   .gbt-roms{grid-template-columns:1fr}
   .sm-stats{grid-template-columns:repeat(2,1fr)}
@@ -1222,4 +1222,26 @@ body.no-model-tag .msg-model,body.no-model-tag .chan-label,body.no-model-tag .re
 @media(max-width:760px){
   .gw-tools .gbt-hint{display:none}
   .gb-logo{width:60px;height:60px;font-size:26px}
+}
+
+/* ===== 真实网络连接 / 蓝牙 ===== */
+.net-hero{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:13px;margin:8px 0 10px;
+  background:#f1f5f9;border:1px solid #e2e8f0}
+.net-hero.ok{background:#ecfdf5;border-color:#a7f3d0}
+.net-hero.off{background:#fef2f2;border-color:#fecaca}
+.net-hero.idle{background:#eff6ff;border-color:#bfdbfe}
+.nh-ico{width:44px;height:44px;border-radius:12px;background:#fff;display:grid;place-items:center;font-size:22px;flex:0 0 auto}
+.net-hero b{display:block;font-size:13.5px;color:#0f172a}.net-hero small{font-size:10.5px;color:#64748b}
+.net-ap{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:7px;background:#fff}
+.net-ap.on{border-color:var(--gAccent,#34d399);background:color-mix(in srgb,var(--gAccent,#34d399) 6%,#fff)}
+.net-ap>span{font-size:14px;color:var(--gAccent,#34d399)}
+.net-ap>div{flex:1;min-width:0}.net-ap b{display:block;font-size:12px}.net-ap small{font-size:10px;color:#94a3b8}
+.net-ap em{font-size:10.5px;color:#64748b;font-style:normal;font-family:monospace;white-space:nowrap}
+.net-ap button{font-size:10.5px;padding:5px 10px;border-radius:8px;background:#f1f5f9;white-space:nowrap}
+.net-ap.on button{background:var(--gAccent,#34d399);color:#fff}
+.sys-tray .tr-net,.sys-tray .tr-bt,.gbt-status .gs-r button{cursor:pointer}
+.sys-tray .tr-bat{font-size:10px;opacity:.8}
+@media(max-width:760px){
+  .sys-tray .tr-vol,.sys-tray #sysTrayUp{display:none}
+  .net-ap em{display:none}
 }

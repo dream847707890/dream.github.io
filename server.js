@@ -613,7 +613,7 @@ function logList(res,b){
   send(res,200,JSON.stringify({ok:true,items}));
 }
 
-/* ---------- 虚拟机实例状态：单台 GBTAllui 的服务端开机/关机记录 ---------- */
+/* ---------- 虚拟机实例状态：单台 GPT ALL OS 的服务端开机/关机记录 ---------- */
 const VM_FILE=path.join(ROOT,'data','vm.json');
 const VM_IDS=['gbtallui'];
 let VDB={instances:{}};
@@ -923,7 +923,7 @@ function autoChannels(res){
   }))}));
 }
 
-/* ---------- GBTAllui：安卓式框架的 UI / ROM / 安装包发布与下载中心 ----------
+/* ---------- GPT ALL OS：安卓式框架的 UI / ROM / 安装包发布与下载中心 ----------
    发布的是「界面配置包(ui)」「系统包/ROM(rom)」「应用安装包(apk)」，内容真实可用，
    数据落盘 data/gbtallui.json，所有人共用一份清单。 */
 const GBT_FILE=path.join(ROOT,'data','gbtallui.json');
@@ -943,7 +943,7 @@ const GBT_BUILTIN=[
   {id:'paint',name:'画板',icon:'🎨',version:'1.0',desc:'手指 / 鼠标画画，可调颜色和粗细，能导出 PNG',
    payload:{package:'cn.gbtallui.paint',html:'<div class="bar"><input type="color" id="c" value="#7c3aed"><input type="range" id="w" min="1" max="30" value="6"><button id="clr">清空</button><button id="dl">下载 PNG</button></div><canvas id="cv"></canvas>',
      css:'body{margin:0;background:#fff;font-family:system-ui;height:100vh;display:flex;flex-direction:column}.bar{display:flex;gap:8px;padding:8px;background:#f1f5f9;align-items:center}canvas{flex:1;width:100%;touch-action:none}button{border:0;border-radius:8px;padding:6px 10px;background:#7c3aed;color:#fff}',
-     js:"var cv=document.getElementById('cv'),x=cv.getContext('2d'),on=false;function size(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;x.lineCap='round';x.lineJoin='round'}size();addEventListener('resize',size);cv.onpointerdown=function(e){on=true;x.beginPath();x.moveTo(e.offsetX,e.offsetY)};cv.onpointermove=function(e){if(!on)return;x.strokeStyle=document.getElementById('c').value;x.lineWidth=+document.getElementById('w').value;x.lineTo(e.offsetX,e.offsetY);x.stroke()};addEventListener('pointerup',function(){on=false});document.getElementById('clr').onclick=function(){x.clearRect(0,0,cv.width,cv.height)};document.getElementById('dl').onclick=function(){var a=document.createElement('a');a.href=cv.toDataURL();a.download='GBTAllui-画板.png';a.click()};"}},
+     js:"var cv=document.getElementById('cv'),x=cv.getContext('2d'),on=false;function size(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;x.lineCap='round';x.lineJoin='round'}size();addEventListener('resize',size);cv.onpointerdown=function(e){on=true;x.beginPath();x.moveTo(e.offsetX,e.offsetY)};cv.onpointermove=function(e){if(!on)return;x.strokeStyle=document.getElementById('c').value;x.lineWidth=+document.getElementById('w').value;x.lineTo(e.offsetX,e.offsetY);x.stroke()};addEventListener('pointerup',function(){on=false});document.getElementById('clr').onclick=function(){x.clearRect(0,0,cv.width,cv.height)};document.getElementById('dl').onclick=function(){var a=document.createElement('a');a.href=cv.toDataURL();a.download='GPT ALL OS-画板.png';a.click()};"}},
   {id:'notes',name:'便签',icon:'📝',version:'1.0',desc:'本地保存的随手记，关掉再开内容还在',
    payload:{package:'cn.gbtallui.notes',html:'<div class="bar"><b>📝 便签</b><span id="st">自动保存</span></div><textarea id="t" placeholder="写点什么…"></textarea>',
      css:'body{margin:0;font-family:system-ui;background:#fffbeb;height:100vh;display:flex;flex-direction:column}.bar{padding:10px 14px;background:#fde68a;display:flex;justify-content:space-between;font-size:13px}span{color:#92400e;font-size:11px}textarea{flex:1;border:0;outline:none;background:transparent;padding:16px;font-size:15px;line-height:1.8;resize:none}',
@@ -953,11 +953,11 @@ const GBT_BUILTIN=[
      css:'body{margin:0;background:#0f172a;color:#fff;font-family:system-ui;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}.v{font-size:64px;font-variant-numeric:tabular-nums}.bar{display:flex;gap:8px;align-items:center;margin-top:20px;font-size:13px}button{border:0;border-radius:10px;padding:8px 14px;background:#7c3aed;color:#fff}input{width:60px;padding:6px;border-radius:8px;border:0}',
      js:"var n=0,t=null,d=document.getElementById('v');function f(s){var m=Math.floor(s/60),q=s%60;return String(m).padStart(2,'0')+':'+String(q).padStart(2,'0')}d.textContent=f(0);function tick(){n++;d.textContent=f(n);if(n<=0)clearInterval(t)}document.getElementById('st').onclick=function(){if(t)return;t=setInterval(tick,1000)};document.getElementById('rs').onclick=function(){clearInterval(t);t=null;n=0;d.textContent=f(0)};document.getElementById('cd').onclick=function(){clearInterval(t);t=null;n=0;var end=Date.now()+(+document.getElementById('m').value||1)*60000;t=setInterval(function(){var left=Math.max(0,Math.round((end-Date.now())/1000));d.textContent=f(left);if(!left){clearInterval(t);t=null}},250)};"}},
   {id:'md',name:'Markdown 预览',icon:'📄',version:'1.0',desc:'左边写 Markdown，右边实时预览',
-   payload:{package:'cn.gbtallui.md',html:'<div class="wrap"><textarea id="i" placeholder="# 标题"># GBTAllui\n\n这是一个**真正能运行**的应用包。</textarea><div id="o"></div></div>',
+   payload:{package:'cn.gbtallui.md',html:'<div class="wrap"><textarea id="i" placeholder="# 标题"># GPT ALL OS\n\n这是一个**真正能运行**的应用包。</textarea><div id="o"></div></div>',
      css:'body{margin:0;font-family:system-ui;height:100vh}.wrap{display:flex;height:100%}textarea{width:50%;border:0;border-right:1px solid #ddd;padding:16px;resize:none;font:14px/1.7 monospace}#o{width:50%;padding:16px;overflow:auto;line-height:1.8}#o pre{background:#f1f5f9;padding:10px;border-radius:8px;overflow:auto}',
      js:"function r(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/^### (.*)$/gm,'<h3>$1</h3>').replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^# (.*)$/gm,'<h1>$1</h1>').replace(/\\*\\*(.*?)\\*\\*/g,'<b>$1</b>').replace(/`(.*?)`/g,'<code>$1</code>').replace(/^- (.*)$/gm,'<li>$1</li>').replace(/\\n/g,'<br>')}var i=document.getElementById('i');function go(){document.getElementById('o').innerHTML=r(i.value)}i.oninput=go;go();"}},
   {id:'jsrun',name:'JS 运行器',icon:'›_',version:'1.0',desc:'写 JavaScript 当场运行，控制台输出直接可见',
-   payload:{package:'cn.gbtallui.jsrun',html:'<div class="bar"><b>›_ JS 运行器</b><button id="go">▶ 运行</button></div><textarea id="c">console.log("Hello GBTAllui");\nconsole.log(1+1);</textarea><pre id="o"></pre>',
+   payload:{package:'cn.gbtallui.jsrun',html:'<div class="bar"><b>›_ JS 运行器</b><button id="go">▶ 运行</button></div><textarea id="c">console.log("Hello GPT ALL OS");\nconsole.log(1+1);</textarea><pre id="o"></pre>',
      css:'body{margin:0;background:#0b1220;color:#e2e8f0;font-family:system-ui;height:100vh;display:flex;flex-direction:column}.bar{padding:8px 12px;display:flex;justify-content:space-between;background:#111c33}button{border:0;border-radius:8px;padding:6px 14px;background:#7c3aed;color:#fff}textarea{flex:1;background:transparent;color:#a5f3fc;border:0;outline:none;padding:12px;font:13px/1.7 monospace;resize:none}pre{height:38%;margin:0;padding:12px;overflow:auto;background:#050a14;color:#86efac;font:12px/1.6 monospace;white-space:pre-wrap}',
      js:"var o=document.getElementById('o');document.getElementById('go').onclick=function(){o.textContent='';var log=console.log;console.log=function(){o.textContent+=Array.from(arguments).map(function(a){return typeof a==='object'?JSON.stringify(a):String(a)}).join(' ')+'\\n'};try{Function(document.getElementById('c').value)()}catch(e){o.textContent+='错误：'+e.message}console.log=log};"}},
   {id:'weather',name:'桌面时钟',icon:'🕒',version:'1.0',desc:'全屏时钟 + 日期，可当桌面小组件用',
@@ -1124,7 +1124,7 @@ function romApp(kind,o){
     '<div style="display:flex;gap:6px;padding:8px;border-top:1px solid '+SUB+'"><span style="color:'+A+';font:14px monospace">$</span><input id="i" placeholder="help / date / calc 1+1 / echo …" style="flex:1"></div>',
     css:base+'input{border:0;background:transparent}',
     js:["var o=document.getElementById('o'),h=[];function p(s){o.textContent+=s+'\\n';o.scrollTop=o.scrollHeight}",
-      "p('GBTAllui 模板终端 · 输入 help 查看命令');",
+      "p('GPT ALL OS 模板终端 · 输入 help 查看命令');",
       "function run(v){p('$ '+v);var a=v.trim().split(/\\s+/),c=a[0],r=v.slice(c.length).trim();",
       "if(c==='help')p('help / date / time / echo <文字> / calc <表达式> / clear / ver / ls');",
       "else if(c==='date')p(new Date().toLocaleString('zh-CN'));else if(c==='time')p(new Date().toLocaleTimeString('zh-CN'));",
@@ -1174,7 +1174,7 @@ function romApp(kind,o){
       "localStorage.setItem('rom_accent',b.dataset.c);b.style.borderColor='#fff'}});",
       "document.getElementById('fs').oninput=function(){document.body.style.fontSize=this.value+'px'};",
       "document.getElementById('rd').oninput=function(){[...document.querySelectorAll('.btn,.f,.t,.c')].forEach(function(e){e.style.borderRadius=this.value+'px'},this)};",
-      "document.getElementById('info').innerHTML='设备：GBTAllui 模板系统<br>版本：1.0 · 网页应用框架<br>'+navigator.userAgent.slice(0,60);"].join('\n')};
+      "document.getElementById('info').innerHTML='设备：GPT ALL OS 模板系统<br>版本：1.0 · 网页应用框架<br>'+navigator.userAgent.slice(0,60);"].join('\n')};
   const x=K[kind]||K.notes;
   return {package:o.pkg+'.'+kind,name:o.name,icon:o.icon||x.icon,version:'1.0',html:x.html,css:x.css,js:x.js};
 }
@@ -1220,7 +1220,7 @@ const ROM_DEFS=[
   names:{calc:'计算器',notes:'Keep 笔记',paint:'画板',clock:'时钟',files:'文件',browser:'Chrome 风格',terminal:'终端',todo:'任务',calendar:'日历',settings:'设置'},
   apps:['clock','calc','notes','files','browser','todo','calendar','settings'],
   cfg:{bar:'bottom',barSize:58,radius:26,icon:56,fontSize:12,dark:false,status:true,dock:['drawer','browser','files','store','settings'],widgets:['clock','tip'],transparency:.06}},
- {id:'gbtallui',name:'GBTAllui 原始系统',short:'GBTAllui',ver:'1.0',icon:'◈',skin:'gbtallui',
+ {id:'gbtallui',name:'GPT ALL OS 原始系统',short:'GPT ALL OS',ver:'1.0',icon:'◈',skin:'gbtallui',
   desc:'出厂系统：极光壁纸、绿色主题、安卓式框架与指令 / AI 改界面',accent:'#34d399',
   wall:'linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)',
   bg:'#f8fafc',fg:'#0f172a',sub:'#dbe3ec',card:'#fff',radius:18,font:'system-ui,"PingFang SC",sans-serif',
@@ -1300,10 +1300,10 @@ const ROM_VERSIONS={
     {radius:28,barSize:60,skinVer:'and15',apps:['clock','calc','notes','files','browser','todo','calendar','settings','terminal'],boot:'Android 15 · Powered by Android'})
  ],
  gbtallui:[
-  RV('gbt1','1.0','GBTAllui 原始系统',2026,'1.0.0','linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)','#34d399',
-    {skinVer:'gbt1',boot:'GBTAllui · 安卓式框架原始系统'}),
-  RV('gbt11','1.1','GBTAllui 1.1',2026,'1.1.0','linear-gradient(160deg,#062c3a,#0f6b6b 55%,#25a18a)','#22d3ee',
-    {skinVer:'gbt11',boot:'GBTAllui 1.1 · 正在启动'})
+  RV('gbt1','1.0','GPT ALL OS 原始系统',2026,'1.0.0','linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)','#34d399',
+    {skinVer:'gbt1',boot:'GPT ALL OS · 安卓式框架原始系统'}),
+  RV('gbt11','1.1','GPT ALL OS 1.1',2026,'1.1.0','linear-gradient(160deg,#062c3a,#0f6b6b 55%,#25a18a)','#22d3ee',
+    {skinVer:'gbt11',boot:'GPT ALL OS 1.1 · 正在启动'})
  ]
 };
 function romVerList(r){ return (ROM_VERSIONS[r.id]||[]).map(v=>({id:v.id,ver:v.ver,label:v.label,year:v.year,build:v.build,skinVer:v.skinVer||r.skin})); }

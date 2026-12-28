@@ -1190,7 +1190,7 @@ applyExt();
 if(DESK.open&&D.get('floatOpen',false)){ $('floatDock').classList.add('show'); renderFloatDock(); }
 
 /* ==========================================================
-   GBTAllui · 安卓式框架的「原始系统」
+   GPT ALL OS · 安卓式框架的「原始系统」
    单台实例；不是 Windows。可指令/AI 改 UI、刷入系统包、装 apk、
    导入文件并真实运行、下载中心真实下载、发布或不发布自己的 UI。
    ========================================================== */
@@ -1205,7 +1205,7 @@ const GBT_DEFAULT={
   wall:GBT_PRESETS.aurora.wall, accent:'#34d399', bar:'bottom', barSize:56,
   radius:18, icon:52, fontSize:13, dark:false, status:true,
   dock:['drawer','browser','store','files','settings'],
-  widgets:['clock','tip'], home:['browser','store','files','settings','web','maker'],
+  widgets:['clock','tip'], home:['browser','store','files','settings','web','maker','network','bluetooth'],
   transparency:.12
 };
 const GBT={
@@ -1215,10 +1215,145 @@ const GBT={
 };
 if(!Array.isArray(GBT.apps)) GBT.apps=[];
 if(!Array.isArray(GBT.drafts)) GBT.drafts=[];
+
+/* ==========================================================
+   真实网络服务：navigator.onLine / Network Information / 真实测速
+   网络开关真实拦截系统内所有联网请求；接入点可单独连接并测延迟
+   ========================================================== */
+const NET={
+  conn:navigator.connection||navigator.mozConnection||navigator.webkitConnection||null,
+  ap:D.get('gbt_netap','relay'), log:[], ping:{}, battery:null
+};
+const NET_APS=[
+  {id:'relay',name:'站内中继',hint:'同源 /api/health · 系统默认通道',url:'/api/health',mode:'api'},
+  {id:'host',name:'主站直连',hint:'a067473a40711b7b9.app.workbuddy.host',
+    url:'https://a067473a40711b7b9.app.workbuddy.host/api/health?sharecode=J5ARSIYNDK',mode:'api'},
+  {id:'public',name:'公共互联网',hint:'example.com · 探测公网连通性',url:'https://example.com/?t=',mode:'public'}
+];
+function netOn(){ return GBT.cfg.net!==false; }
+function netGuard(){
+  if(!netOn()) throw new Error('系统网络已断开：打开「网络连接」点「连接网络」');
+  if(!navigator.onLine) throw new Error('设备当前离线（navigator.onLine = false）');
+}
+function netInfo(){
+  const c=NET.conn||{};
+  return {online:navigator.onLine,type:c.type||c.effectiveType||'未知',
+    effective:c.effectiveType||'—',downlink:c.downlink!=null?c.downlink+' Mb/s':'—',
+    rtt:c.rtt!=null?c.rtt+' ms':'—',saveData:c.saveData?'开启':'关闭'};
+}
+async function netPing(a){
+  netGuard();
+  const u=a.mode==='public'?a.url+Date.now():a.url;
+  const t0=performance.now(), ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),6000);
+  try{
+    if(a.mode==='api') await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',
+      signal:ctl.signal,cache:'no-store'});
+    else await fetch(u,{mode:'no-cors',signal:ctl.signal,cache:'no-store'});
+    return Math.round(performance.now()-t0);
+  } finally{ clearTimeout(tm); }
+}
+function netLog(t){ NET.log.unshift(new Date().toLocaleTimeString('zh-CN')+'  '+t); NET.log=NET.log.slice(0,40); }
+async function netTestAll(){
+  const out=[];
+  for(const a of NET_APS){
+    try{ const ms=await netPing(a); NET.ping[a.id]=ms; out.push(a.name+' '+ms+'ms'); }
+    catch(e){ NET.ping[a.id]=null; out.push(a.name+' 不可用'); }
+  }
+  netLog('测速：'+out.join(' · '));
+  return NET.ping;
+}
+function netSetAp(id){
+  const a=NET_APS.find(x=>x.id===id)||NET_APS[0];
+  NET.ap=a.id; D.set('gbt_netap',a.id);
+  if(!netOn()){ GBT.cfg.net=true; gbtSaveCfg(); }
+  netLog('已连接网络：'+a.name);
+  if(typeof sysNotify==='function') sysNotify('网络已连接',a.name);
+  if(typeof sysTray==='function') sysTray();
+  if(typeof gbtRenderStatus==='function') gbtRenderStatus();
+  return a;
+}
+function netToggle(on){
+  GBT.cfg.net=!!on; gbtSaveCfg();
+  netLog(GBT.cfg.net?'打开网络':'断开网络');
+  if(typeof sysNotify==='function') sysNotify('网络',GBT.cfg.net?'网络已连接':'网络已断开，系统内所有联网请求会被拦截');
+  if(typeof sysTray==='function') sysTray();
+  if(typeof gbtRenderStatus==='function') gbtRenderStatus();
+}
+function netInit(){
+  window.addEventListener('online',()=>{ netLog('设备上线'); sysTray&&sysTray(); gbtRenderStatus&&gbtRenderStatus(); });
+  window.addEventListener('offline',()=>{ netLog('设备离线'); sysTray&&sysTray(); gbtRenderStatus&&gbtRenderStatus(); });
+  if(NET.conn&&NET.conn.addEventListener) NET.conn.addEventListener('change',()=>{ netLog('网络类型变化：'+netInfo().type); });
+  if(navigator.getBattery) navigator.getBattery().then(b=>{
+    NET.battery=b; b.addEventListener('levelchange',()=>{ if(typeof sysTray==='function') sysTray(); });
+    if(typeof sysTray==='function') sysTray(); if(typeof gbtRenderStatus==='function') gbtRenderStatus();
+  }).catch(()=>{});
+}
+/* ==========================================================
+   真实蓝牙服务：Web Bluetooth API（需 HTTPS + 用户手势 + 蓝牙硬件）
+   连接的是真设备，读的是真 GATT 服务和特征值
+   ========================================================== */
+const BT={devices:[],ads:[],scan:null,log:[],busy:false};
+function btOn(){ return GBT.cfg.bt!==false; }
+function btLog(t){ BT.log.unshift(new Date().toLocaleTimeString('zh-CN')+'  '+t); BT.log=BT.log.slice(0,40); }
+function btSupported(){ return !!navigator.bluetooth; }
+function btHistory(){ return D.get('gbt_bthistory',[])||[]; }
+function btSaveHistory(){
+  D.set('gbt_bthistory',BT.devices.map(d=>({id:d.id,name:d.name,at:d.at})).slice(0,12));
+}
+async function btConnect(){
+  if(!btSupported()) throw new Error('当前浏览器不支持 Web Bluetooth：需要 Chrome / Edge + HTTPS + 本机蓝牙硬件');
+  if(!btOn()) throw new Error('蓝牙已关闭，先在下方「打开蓝牙」');
+  const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,
+    optionalServices:['battery_service','device_information','generic_access','heart_rate','generic_attribute']});
+  const g=await d.gatt.connect();
+  const rec={id:d.id,name:d.name||'未命名设备',device:d,gatt:g,connected:true,services:[],battery:null,at:Date.now()};
+  try{ const ss=await g.getPrimaryServices(); rec.services=ss.map(x=>x.uuid); }catch(_){}
+  d.addEventListener('gattserverdisconnected',()=>{
+    rec.connected=false; btLog(rec.name+' 已断开'); sysNotify&&sysNotify('蓝牙',rec.name+' 已断开');
+    if(typeof sysTray==='function') sysTray();
+    const w=$('dw_bluetooth'); if(w&&typeof renderWinBody==='function') renderWinBody(w,'bluetooth');
+  });
+  BT.devices.push(rec); btSaveHistory(); btLog('已连接 '+rec.name+'（'+rec.services.length+' 个服务）');
+  try{ await btBattery(rec); }catch(_){}
+  if(typeof sysNotify==='function') sysNotify('蓝牙已连接',rec.name);
+  if(typeof sysTray==='function') sysTray();
+  return rec;
+}
+async function btBattery(rec){
+  if(!rec.connected||!rec.gatt) throw new Error('设备未连接');
+  const s=await rec.gatt.getPrimaryService('battery_service');
+  const c=await s.getCharacteristic('battery_level');
+  const v=await c.readValue(); rec.battery=v.getUint8(0);
+  btLog(rec.name+' 电量 '+rec.battery+'%');
+  return rec.battery;
+}
+function btDisconnect(rec){
+  try{ if(rec.gatt&&rec.gatt.connected) rec.gatt.disconnect(); }catch(_){}
+  rec.connected=false; btLog('已断开 '+rec.name);
+  if(typeof sysTray==='function') sysTray();
+}
+async function btScan(){
+  if(!btSupported()) throw new Error('当前浏览器不支持 Web Bluetooth');
+  if(!navigator.bluetooth.requestLEScan) throw new Error('这个浏览器不支持蓝牙扫描（requestLEScan），可直接点「＋ 连接蓝牙设备」由系统选择器配对');
+  const scan=await navigator.bluetooth.requestLEScan({acceptAllAdvertisements:true,keepRepeatedDevices:false});
+  BT.scan=scan; BT.ads=[]; btLog('开始扫描附近蓝牙设备');
+  const h=e=>{ BT.ads.unshift({name:e.device.name||'未命名',id:e.device.id,rssi:e.rssi||'—',at:Date.now()});
+    BT.ads=BT.ads.slice(0,20); const w=$('dw_bluetooth'); if(w&&typeof renderWinBody==='function') renderWinBody(w,'bluetooth'); };
+  if(!BT.scanHandler){ BT.scanHandler=h; navigator.bluetooth.addEventListener('advertisementreceived',h); }
+  return scan;
+}
+function btToggle(on){
+  GBT.cfg.bt=!!on; gbtSaveCfg();
+  if(!on){ BT.devices.forEach(d=>{ try{ d.gatt&&d.gatt.disconnect(); }catch(_){} d.connected=false; }); }
+  btLog(on?'打开蓝牙':'关闭蓝牙（已断开所有设备）');
+  if(typeof sysTray==='function') sysTray();
+}
+
 function gbtSaveCfg(){ D.set('gbt_cfg',GBT.cfg); }
 function gbtSaveApps(){ D.set('gbt_apps',GBT.apps); }
 function gbtSaveDrafts(){ D.set('gbt_drafts',GBT.drafts); }
-function gbtApi(p,body){ return fetch('/api/gbt/'+p,{method:'POST',headers:{'Content-Type':'application/json'},
+function gbtApi(p,body){ if(['web','fetch','chat'].indexOf(p)>-1){ try{ netGuard(); }catch(e){ return Promise.reject(e); } }
+  return fetch('/api/gbt/'+p,{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify(body||{})}).then(r=>r.json()).then(j=>{ if(j.error) throw new Error(j.error.message||'请求失败'); return j; }); }
 function gbtEsc(s){ return esc(String(s==null?'':s)); }
 function gbtId(){ return 'app_'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
@@ -1270,7 +1405,7 @@ function gbtParsePkg(text,filename){
     const ext=(filename||'').split('.').pop().toLowerCase();
     if(ext==='html'||ext==='htm') j={name:filename,icon:'🌐',html:text};
     else if(ext==='js') j={name:filename,icon:'›_',html:'<pre id="o" style="padding:16px"></pre>',js:"var o=document.getElementById('o');var log=console.log;console.log=function(){o.textContent+=Array.from(arguments).join(' ')+'\\n'};try{"+text.replace(/<\/script/gi,'<\\/script')+"}catch(e){o.textContent+=e.message}console.log=log;"};
-    else throw new Error('不是有效的 GBTAllui 安装包（需要 .gbapk / .gbrom / .gbui / .html / .js）');
+    else throw new Error('不是有效的 GPT ALL OS 安装包（需要 .gbapk / .gbrom / .gbui / .html / .js）');
   }
   if(!j||typeof j!=='object') throw new Error('包内容为空');
   return j;
@@ -1308,7 +1443,7 @@ function gbtCmd(text){
   const v=String(text||'').trim(); if(!v) return '';
   const [c,...r]=v.split(/\s+/), a=r.join(' ').trim();
   const num=n=>Math.max(6,Math.min(90,parseInt(n,10)||0));
-  if(c==='help'||v==='?') return ['【GBTAllui 指令表 · 安卓式框架】',
+  if(c==='help'||v==='?') return ['【GPT ALL OS 指令表 · 安卓式框架】',
     'ui accent <#颜色/中文色名>   改主题色；ui wallpaper <预设名/图片网址>  换壁纸',
     'ui bar <bottom|top|left|right>   桌面栏位置；ui radius <数字> 圆角；ui icon <数字> 图标大小',
     'ui font <数字> 字号；ui dark on|off 深色；ui status on|off 状态栏',
@@ -1318,7 +1453,7 @@ function gbtCmd(text){
     'roms 系统模板列表；flash <模板id/发布ID> 刷入系统（可 flash win11 / flash harmony）；rom <名称> 导出当前系统',
     'ai <自然语言> 让 AI 帮你改界面（例如：ai 把主题改成粉色，桌面栏放到左边）',
     'files 已导入文件；run <文件名> 运行导入的文件；reset 恢复原始系统；ver 系统版本'].join('\n');
-  if(c==='ver') return 'GBTAllui 1.0 · 安卓式框架原始系统 · 已刷入：'+(GBT.rom?GBT.rom.name:'原始系统')+' · 已装 '+GBT.apps.length+' 个应用包';
+  if(c==='ver') return 'GPT ALL OS 1.0 · 安卓式框架原始系统 · 已刷入：'+(GBT.rom?GBT.rom.name:'原始系统')+' · 已装 '+GBT.apps.length+' 个应用包';
   if(c==='apps') return gbtAllApps().map(x=>x.id+'  '+x.icon+' '+x.name).join('\n');
   if(c==='files') return GBT.files.length?GBT.files.map(f=>f.name+'  '+(f.size/1024).toFixed(1)+'KB').join('\n'):'还没有导入文件，到「文件」应用里导入';
   if(c==='open'){ const k=a.toLowerCase(); const x=gbtAllApps().find(z=>z.id.toLowerCase()===k||z.name.indexOf(a)>-1);
@@ -1389,7 +1524,7 @@ function gbtAi(q){
   if(q.indexOf('小组件')>-1&&q.indexOf('时钟')>-1) hit.push('widget add tip');
   if(hit.length){ const out=hit.map(h=>gbtCmd(h)); return 'AI 已直接帮你改好（本地指令，不用等模型）：\n'+out.join('\n'); }
   /* 复杂描述交给真正的模型，让它只输出配置 JSON */
-  const prompt='你是 GBTAllui 安卓式框架的界面配置助手。只输出一个 JSON 对象，不要任何解释、不要 Markdown 代码块。可用字段：'
+  const prompt='你是 GPT ALL OS 安卓式框架的界面配置助手。只输出一个 JSON 对象，不要任何解释、不要 Markdown 代码块。可用字段：'
     +'{"accent":"#rrggbb 主题色","wall":"CSS 背景或图片url(...)，可写渐变","bar":"bottom|top|left|right","radius":数字(6-40),'
     +'"icon":数字(30-90),"fontSize":数字(11-20),"dark":true/false,"status":true/false,'
     +'"dock":["drawer","browser","store","files","settings","应用id"],"widgets":["clock","tip","apps"]}。'
@@ -1407,17 +1542,17 @@ function gbtPublishUI(name,pub,type,payload){
   const t=type||'ui', p=payload||{type:'ui',name:name,cfg:Object.assign({},GBT.cfg)};
   if(!pub){ GBT.drafts.push({id:'d'+Date.now(),name:name,type:t,payload:p,at:Date.now()}); gbtSaveDrafts();
     toast('已保存到「我的草稿」（不发布，只有这台机子能看到）'); return Promise.resolve({ok:true,local:true}); }
-  return gbtApi('publish',{type:t,name:name,desc:'GBTAllui '+(t==='rom'?'系统包':(t==='apk'?'应用包':'界面')),
+  return gbtApi('publish',{type:t,name:name,desc:'GPT ALL OS '+(t==='rom'?'系统包':(t==='apk'?'应用包':'界面')),
     by:(window.MineState&&MineState.user&&MineState.user.name)||'guest',version:'1.0',public:true,payload:p})
     .then(j=>{ toast('✓ 已发布「'+name+'」，别人能在下载中心安装'); gbtLoadPub(); return j; });
 }
 function gbtExportRom(name){
-  return {type:'rom',name:name||'我的 GBTAllui 系统',version:'1.0',framework:'android-like',
+  return {type:'rom',name:name||'我的 GPT ALL OS 系统',version:'1.0',framework:'android-like',
     cfg:Object.assign({},GBT.cfg),apps:GBT.apps.map(a=>({name:a.name,icon:a.icon,version:a.version,package:a.package,html:a.html,css:a.css,js:a.js}))};
 }
 /* 一键刷机的刷机进度 + 首次开机动画：刷完屏幕上就是这个系统 */
 function gbtSysTitle(r){
-  r=r||GBT.rom; if(!r) return 'GBTAllui 原始系统';
+  r=r||GBT.rom; if(!r) return 'GPT ALL OS 原始系统';
   const n=String(r.name||'').trim(), v=String(r.version||'').trim();
   if(!v||!n) return n||'系统';
   const w=v.split(/\s+/);
@@ -1431,7 +1566,8 @@ function gbtBootAnim(pkg){
   if(!ov){ ov=document.createElement('div'); ov.id='gbtBoot'; ov.className='gbt-boot'; d.appendChild(ov); }
   const steps=['校验系统包','擦除 system 分区','写入 boot / kernel','刷入 '+(pkg.apps||[]).length+' 个系统应用','首次开机自检'];
   ov.style.setProperty('--gbAccent',pkg.accent||'#34d399');
-  ov.innerHTML='<div class="gb-logo">'+(pkg.short||'◈')+'</div>'+
+  const sh=String(pkg.short||'◈'), fs=sh.length>6?13:(sh.length>3?20:34);
+  ov.innerHTML='<div class="gb-logo" style="font-size:'+fs+'px">'+gbtEsc(sh)+'</div>'+
     '<div class="gb-name">'+gbtEsc(gbtSysTitle({name:pkg.name,version:pkg.version}))+'</div>'+
     '<div class="gb-bar"><i id="gbBar"></i></div><div class="gb-step" id="gbStep">'+steps[0]+'…</div>'+
     '<div class="gb-boot">'+gbtEsc(pkg.boot||'正在启动…')+'</div>'+
@@ -1460,7 +1596,7 @@ function gbtFlash(pkg,from){
   D.set('gbt_rom',GBT.rom);
   GBT_SYS.official={name:(pkg.realName||'官方正版系统').slice(0,14),icon:'Ⓥ'};
   gbtSaveCfg(); gbtSaveApps(); gbtRegisterApps();
-  ['browser','store','files','settings','maker','flash','official'].forEach(id=>{ if(GBT.cfg.home.indexOf(id)<0) GBT.cfg.home.push(id); });
+  ['browser','store','files','settings','maker','flash','official','network','bluetooth'].forEach(id=>{ if(GBT.cfg.home.indexOf(id)<0) GBT.cfg.home.push(id); });
   if(GBT.cfg.dock.indexOf('official')<0) GBT.cfg.dock.push('official');
   GBT.cfg.home=GBT.cfg.home.slice(-18); GBT.cfg.dock=GBT.cfg.dock.slice(-18);
   gbtSaveCfg();
@@ -1530,10 +1666,16 @@ function gbtContextMenu(x,y){
 }
 function gbtRenderStatus(){
   const s=$('gbtStatus'); if(!s) return;
+  const ni=netInfo(), bat=NET.battery?Math.round(NET.battery.level*100)+'%':'▮▮▮';
   s.innerHTML='<span class="gs-l">◈ '+gbtEsc(GBT.rom&&GBT.rom.short&&GBT.rom.skin==='harmony'?GBT.rom.short+' · ':'')+gbtEsc(gbtSysTitle())+'</span>'+
     '<span class="gs-c" id="gbtClock">'+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+'</span>'+
-    '<span class="gs-r"><button id="gbtAiBtn">✳ AI 改界面</button><span>▮▮▮ 87%</span></span>';
+    '<span class="gs-r"><button id="gbtAiBtn">✳ AI 改界面</button>'+
+    '<button id="gbtNetBtn" title="网络连接 · '+(netOn()?(ni.online?'已连接':'设备离线'):'已断开')+'">'+(netOn()?(ni.online?'📶':'⚠️'):'🚫')+'</button>'+
+    '<button id="gbtBtBtn" title="蓝牙 · '+BT.devices.filter(d=>d.connected).length+' 台已连接">'+(BT.devices.filter(d=>d.connected).length?'🅱':'ᛒ')+'</button>'+
+    '<span title="真实电量">'+bat+'</span></span>';
   $('gbtAiBtn').onclick=()=>{ const a=$('gbtAiIn'); if(a){ a.focus(); a.scrollIntoView({block:'nearest'}); } };
+  $('gbtNetBtn').onclick=()=>openWin('network');
+  $('gbtBtBtn').onclick=()=>openWin('bluetooth');
 }
 function gbtRenderWidgets(){
   const w=$('gbtWidgets'); if(!w) return;
@@ -1584,7 +1726,7 @@ renderDeskIcons=function(){
 renderStartMenu=function(rec){
   const box=$('deskStartMenu'); if(!box) return;
   const apps=gbtAllApps();
-  box.innerHTML='<div class="gd-head"><b>'+(rec?'最近任务':'应用抽屉')+'</b><span>'+apps.length+' 个应用 · GBTAllui</span>'+
+  box.innerHTML='<div class="gd-head"><b>'+(rec?'最近任务':'应用抽屉')+'</b><span>'+apps.length+' 个应用 · GPT ALL OS</span>'+
     '<button id="gdClose">×</button></div>'+
     '<input class="gd-search" id="gdSearch" placeholder="搜索应用…">'+
     '<div class="gd-grid" id="gdGrid">'+(rec
@@ -1725,13 +1867,15 @@ function gbtWebWin(b){
   const state=t=>{ const e=$('gwState'); if(e) e.textContent=t; };
   const install=(mode)=>{ const u=url(); state('正在下载 '+u+' 并装进系统…');
     gbtInstallFromUrl(u,mode).then(t=>state('✓ '+t)).catch(e=>state('✗ '+e.message)); };
-  $('gwGo').onclick=()=>{ if(/\.(gbapk|gbrom|gbui|json)$/i.test(url())) return install('pkg');
+  $('gwGo').onclick=()=>{ try{ netGuard(); }catch(e){ state('✗ '+e.message); return; }
+    if(/\.(gbapk|gbrom|gbui|json)$/i.test(url())) return install('pkg');
     frame(); state('正在打开 '+url()); };
   $('gwExt').onclick=()=>window.open(url(),'_blank','noopener');
   $('gwApp').onclick=()=>install('app');
   $('gwDl').onclick=()=>install('file');
   $('gwPkg').onclick=()=>install('pkg');
   $('gwProxy').onclick=()=>{
+    try{ netGuard(); }catch(e){ state('✗ '+e.message); return; }
     const u=url(); state('站内代理正在抓取 '+u+' …');
     gbtApi('web',{url:u}).then(j=>{
       let html=j.html||'';
@@ -1957,7 +2101,7 @@ function gbtMakerWin(b){
     '<div class="gbt-row"><input id="gmName" placeholder="应用名称" value="我的小工具" style="width:150px">'+
     '<input id="gmIcon" placeholder="图标" value="★" style="width:60px"><input id="gmVer" placeholder="版本" value="1.0" style="width:70px"></div>'+
     '<div class="gbt-hint">写 HTML / CSS / JS，就是标准的网页应用；创建后立刻装进系统，桌面能点开真实运行。</div>'+
-    '<div class="gbt-code"><span>HTML</span><textarea id="gmHtml"><div style="padding:20px"><h2>你好，GBTAllui</h2><button onclick="n()">点我</button><p id="p"></p></div></textarea></div>'+
+    '<div class="gbt-code"><span>HTML</span><textarea id="gmHtml"><div style="padding:20px"><h2>你好，GPT ALL OS</h2><button onclick="n()">点我</button><p id="p"></p></div></textarea></div>'+
     '<div class="gbt-code"><span>CSS</span><textarea id="gmCss">body{margin:0;font-family:system-ui;color:#0f172a}button{padding:8px 16px;border:0;border-radius:10px;background:#7c3aed;color:#fff}</textarea></div>'+
     '<div class="gbt-code"><span>JS</span><textarea id="gmJs">var i=0;function n(){i++;document.getElementById("p").textContent="点了 "+i+" 次"}</textarea></div>'+
     '<div class="gbt-row"><button id="gmPreview" class="gp">▶ 预览</button><button id="gmInstall">✚ 创建并安装</button>'+
@@ -2033,7 +2177,7 @@ function gbtFlashWin(b){
   const drawCur=()=>{ $('gfCur').innerHTML=GBT.rom
     ? gbtEsc(gbtSysTitle())+(GBT.rom.build?'（'+gbtEsc(GBT.rom.build)+'）':'')+
       '（'+gbtEsc(GBT.rom.from)+' · '+gbtEsc(GBT.cfg.skin||'gbtallui')+'）· '+GBT.apps.length+' 个应用'
-    : 'GBTAllui 原始系统 · '+GBT.apps.length+' 个应用'; };
+    : 'GPT ALL OS 原始系统 · '+GBT.apps.length+' 个应用'; };
   const drawLog=()=>{ $('gfLog').innerHTML=(GBT.bootLog||[]).slice(-8).map(gbtEsc).join('<br>')||'暂无'; };
   const drawPub=()=>{ const box=$('gfRoms'); if(!box) return;
     box.innerHTML=(GBT.pub||[]).filter(p=>p.type==='rom').map(p=>'<div class="gbt-frow"><b>💾 '+gbtEsc(p.name)+'</b>'+
@@ -2060,7 +2204,7 @@ function gbtTermWin(b){
   b.innerHTML='<div class="gbt-term"><div id="gtOut" class="gt-out"></div>'+
     '<div class="gt-in"><span>$</span><input id="gtIn" placeholder="输入 help 查看指令，或 ai 把主题改成紫色"></div></div>';
   const out=$('gtOut'), put=s=>{ out.textContent+=s+'\n'; out.scrollTop=out.scrollHeight; };
-  put('GBTAllui 1.0 · 安卓式框架原始系统 · 指令终端');
+  put('GPT ALL OS 1.0 · 安卓式框架原始系统 · 指令终端');
   put('输入 help 看全部指令；也可以直接说人话：ai 把桌面栏放到左边');
   $('gtIn').onkeydown=e=>{ if(e.key!=='Enter') return; const v=e.target.value.trim(); e.target.value=''; if(!v) return;
     put('$ '+v); const r=gbtCmd(v);
@@ -2069,7 +2213,7 @@ function gbtTermWin(b){
 }
 function gbtAboutWin(b){
   b.innerHTML='<div style="max-width:520px;line-height:1.9">'+
-    '<h3 style="margin:0 0 8px">◈ GBTAllui</h3>'+
+    '<h3 style="margin:0 0 8px">◈ GPT ALL OS</h3>'+
     '<p style="color:#64748b">这是一台<strong>自己的系统</strong>：安卓式框架 + 完整系统内核（窗口管理器、可滑动任务栏、可拖动桌面图标、开始菜单、通知中心、系统托盘、剪贴板、回收站、任务管理器、控制面板、全局快捷键、设置持久化）。进去是原始系统，随你改。</p>'+
     '<p style="color:#64748b">· 用 <b>指令</b> 或 <b>跟 AI 说</b> 改界面和桌面：<code>ui accent 粉色</code>、<code>ui bar left</code>、<code>ai 把桌面栏放顶部</code>；<br>'+
     '· 可以 <b>发布自己设计的 UI / 系统包 / 应用包</b> 供他人使用，也可以只存本机不发布；<br>'+
@@ -2093,11 +2237,11 @@ renderWinBody=function(el,id){
   return _gbtOrigWinBody(el,id);
 };
 
-/* ---------- 单台 GBTAllui：虚拟机中心 / 更多面板 / 启动初始化 ---------- */
-VM_OS.splice(0,VM_OS.length,{id:'gbtallui',name:'GBTAllui',ver:'1.0 · 安卓式框架',
-  d:'原始系统 · 可指令 / AI 改 UI · 可刷机 · 可装安装包',boot:'正在启动 GBTAllui…'});
-vmName=function(){ return 'GBTAllui'; };
-osLabel=function(){ return 'GBTAllui · 安卓式框架原始系统'; };
+/* ---------- 单台 GPT ALL OS：虚拟机中心 / 更多面板 / 启动初始化 ---------- */
+VM_OS.splice(0,VM_OS.length,{id:'gbtallui',name:'GPT ALL OS',ver:'1.0 · 安卓式框架',
+  d:'原始系统 · 可指令 / AI 改 UI · 可刷机 · 可装安装包',boot:'正在启动 GPT ALL OS…'});
+vmName=function(){ return 'GPT ALL OS'; };
+osLabel=function(){ return 'GPT ALL OS · 安卓式框架原始系统'; };
 if(!VMSTATE.gbtallui) VMSTATE.gbtallui=Object.assign(blankDesk('gbtallui'),VMSTATE.win11||{},{os:'gbtallui'});
 delete VMSTATE.win7; delete VMSTATE.win10; delete VMSTATE.win11;
 VMSTATE.gbtallui.os='gbtallui';
@@ -2108,7 +2252,7 @@ renderVMCenter=function(){
   const box=$('vmBody'); if(!box) return;
   const d=VMSTATE.gbtallui, srv=VM_SRV.gbtallui||{}, remote=vmRealUrl('gbtallui');
   box.innerHTML='<div class="gbt-boot">'+
-    '<div class="gb-head"><div class="gb-logo">◈</div><div><h2>GBTAllui</h2>'+
+    '<div class="gb-head"><div class="gb-logo">◈</div><div><h2>GPT ALL OS</h2>'+
     '<p>安卓式框架的原始系统 · 不是 Windows · 进去随你改</p></div>'+
     '<span class="gb-state '+(d.on?'live':'')+'">'+(d.on?'● 运行中':'○ 未开机')+'</span></div>'+
     '<div class="gb-actions"><button class="gb-main" id="gbEnter">▣ 进入系统（自动开机）</button>'+
@@ -2136,7 +2280,7 @@ renderVMCenter=function(){
   $('gbStore').onclick=()=>go('store'); $('gbUi').onclick=()=>go('uiedit');
   $('gbFlash').onclick=()=>go('flash'); $('gbMaker').onclick=()=>go('maker');
   $('gbTask').onclick=()=>go('taskmgr'); $('gbControl').onclick=()=>go('control');
-  $('gbReboot').onclick=()=>{ vmPower(false); vmPower(true); openDesktop('gbtallui'); toast('已重启 GBTAllui'); };
+  $('gbReboot').onclick=()=>{ vmPower(false); vmPower(true); openDesktop('gbtallui'); toast('已重启 GPT ALL OS'); };
   $('gbOff').onclick=()=>{ vmPower(false); closeOv('desktopOverlay'); $('floatDock').classList.remove('show');
     renderVMCenter(); toast('已关机，进度已保存'); };
   $('gbFloat').onclick=()=>{ if(!DESK.open) openDesktop('gbtallui'); minimizeDesk(); };
@@ -2144,10 +2288,10 @@ renderVMCenter=function(){
   if(remote&&$('gbReal')) $('gbReal').onclick=()=>vmEnterReal('gbtallui');
 };
 secVM=function(){
-  $('moreBody').innerHTML='<h3>GBTAllui · 一台自己的系统</h3>'+
-    '<p>原来的 Windows 7 / 10 / 11 三台已合并为<strong>一台 GBTAllui</strong>。它进去是一个<strong>原始系统</strong>，'+
+  $('moreBody').innerHTML='<h3>GPT ALL OS · 一台自己的系统</h3>'+
+    '<p>原来的 Windows 7 / 10 / 11 三台已合并为<strong>一台 GPT ALL OS</strong>。它进去是一个<strong>原始系统</strong>，'+
     '不是 Windows：安卓式框架（状态栏、主屏、应用抽屉、可编辑桌面栏 Dock、导航键、小组件），自由度很高。</p>'+
-    '<div><button class="btn primary" id="vmCenterBtn">▣ 打开 GBTAllui</button><button class="btn" id="vmFloat">打开浮窗</button></div>'+
+    '<div><button class="btn primary" id="vmCenterBtn">▣ 打开 GPT ALL OS</button><button class="btn" id="vmFloat">打开浮窗</button></div>'+
     '<div class="ext-sub">能干什么</div><div class="more-cards">'+
       [['指令 / AI 改 UI','ui accent 紫色 · ui bar left · ai 把桌面栏放顶部'],
        ['发布或不发布','设计好的 UI 可发布供他人使用，也可只存本机草稿'],
@@ -2164,21 +2308,22 @@ secVM=function(){
   $('vmCenterBtn').onclick=()=>{ closeOv('moreOverlay'); openVMCenter(); };
   $('vmFloat').onclick=()=>{ closeOv('moreOverlay'); if(!DESK.open) openDesktop(CUR_OS); minimizeDesk(); };
 };
-VM_TPL.gbtallui={title:'GBTAllui',file:'GBTAllui',bg:'linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)'};
+VM_TPL.gbtallui={title:'GPT ALL OS',file:'GPTALLOS',bg:'linear-gradient(160deg,#0b3d2e,#1b5e20 60%,#004d40)'};
 renderVMQuick=function(){
   const box=$('vmQuick'); if(!box) return;
-  box.innerHTML='<span class="vq-label">GBTAllui · 点开即入</span>'+
-    '<button class="vq-btn'+(vmRealUrl('gbtallui')?' real':'')+(DESK.on?' on':'')+'" id="vqGbt">◈ GBTAllui<i>'+(vmRealUrl('gbtallui')?'⚡':'▣')+'</i></button>';
+  box.innerHTML='<span class="vq-label">GPT ALL OS · 点开即入</span>'+
+    '<button class="vq-btn'+(vmRealUrl('gbtallui')?' real':'')+(DESK.on?' on':'')+'" id="vqGbt">◈ GPT ALL OS<i>'+(vmRealUrl('gbtallui')?'⚡':'▣')+'</i></button>';
   $('vqGbt').onclick=()=>vmQuickEnter('gbtallui');
 };
 renderVMQuick();
 setTimeout(()=>{ GBTFS.init().then(gbtRefreshFiles); gbtLoadStore(); gbtLoadPub(); },600);
+netInit();
 setInterval(()=>{ const c=$('gbtClock'); if(c) c.textContent=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
   const w=$('gbtWidgets'); if(w&&GBT.cfg.widgets.indexOf('clock')>-1) gbtRenderWidgets(); },30000);
 
 /* ==========================================================
    系统内核：窗口管理器 / 任务栏 / 桌面图标 / 系统服务
-   让 GBTAllui 是一台「系统」而不是一层 UI 皮肤
+   让 GPT ALL OS 是一台「系统」而不是一层 UI 皮肤
    ========================================================== */
 const SYS={z:20, notes:[], clip:[], recent:[], iconPos:D.get('gbt_iconpos',{})||{},
   closed:[], locked:false, lastFocus:null, tabIdx:0};
@@ -2187,7 +2332,8 @@ const SYS_APPS={
   control:{name:'控制面板',icon:'⚙'}, sysinfo:{name:'系统信息',icon:'ⓘ'},
   clip:{name:'剪贴板',icon:'📋'}, recycle:{name:'回收站',icon:'🗑'},
   search:{name:'搜索',icon:'🔍'}, arrange:{name:'窗口排列',icon:'▦'},
-  lock:{name:'锁屏',icon:'🔒'}, official:{name:'官方正版系统',icon:'Ⓥ'}
+  lock:{name:'锁屏',icon:'🔒'}, official:{name:'官方正版系统',icon:'Ⓥ'},
+  network:{name:'网络连接',icon:'📶'}, bluetooth:{name:'蓝牙',icon:'🅱'}
 };
 Object.keys(SYS_APPS).forEach(id=>{ GBT_SYS[id]=SYS_APPS[id]; });
 if(!Array.isArray(SYS.notes)) SYS.notes=[];
@@ -2269,13 +2415,20 @@ function sysTray(){
   const bar=$('deskTaskbar'); if(!bar) return;
   let t=$('sysTray');
   if(!t){ t=document.createElement('div'); t.id='sysTray'; t.className='sys-tray'; bar.appendChild(t); }
+  const ni=netInfo(), nb=BT.devices.filter(d=>d.connected).length;
   t.innerHTML='<button id="sysTrayUp" title="显示隐藏图标">⌃</button>'+
-    '<span class="tr-net" title="网络（模拟）">▮▮▮</span><span class="tr-vol" title="音量">🔊</span>'+
+    '<button class="tr-net" id="trNet" title="网络连接 · '+(netOn()?(ni.online?ni.type:'设备离线'):'已断开')+'">'+
+      (netOn()?(ni.online?'📶':'⚠️'):'🚫')+'</button>'+
+    '<button class="tr-bt" id="trBt" title="蓝牙 · '+nb+' 台已连接">'+(nb?'🅱':'ᛒ')+'</button>'+
+    '<span class="tr-vol" title="音量">🔊</span>'+
+    (NET.battery?'<span class="tr-bat" title="真实电量">'+Math.round(NET.battery.level*100)+'%</span>':'')+
     '<button id="sysTrayNoti" title="通知中心">🔔<i>'+(SYS.notes.length||'')+'</i></button>'+
     '<button id="sysTrayClock" class="tr-clock">'+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+'</button>';
   $('sysTrayNoti').onclick=e=>{ e.stopPropagation(); $('deskStartMenu').classList.remove('show'); sysNotifyCenter(); };
   $('sysTrayClock').onclick=e=>{ e.stopPropagation(); sysNotifyCenter(); };
   $('sysTrayUp').onclick=e=>{ e.stopPropagation(); openWin('sysinfo'); };
+  $('trNet').onclick=e=>{ e.stopPropagation(); openWin('network'); };
+  $('trBt').onclick=e=>{ e.stopPropagation(); openWin('bluetooth'); };
 }
 function sysNotifyCenter(){
   let n=$('notifyOv');
@@ -2287,7 +2440,9 @@ function drawNotify(){
   const n=$('notifyOv'); if(!n) return;
   n.innerHTML='<div class="sn-head"><b>🔔 通知中心 / 快捷设置</b><button id="snClose">×</button></div>'+
     '<div class="sn-quick">'+
-      [['wi','📶 网络',GBT.cfg.net!==false],['bt','◈ 蓝牙',GBT.cfg.bt!==false],['dark','🌙 深色窗口',!!GBT.cfg.dark],
+      [['wi','📶 网络 '+(netOn()?(netInfo().online?'已连接':'设备离线'):'已断开'),netOn()],
+       ['bt','🅱 蓝牙 '+(BT.devices.filter(d=>d.connected).length?'· '+BT.devices.filter(d=>d.connected).length+' 台':'未连接设备'),btOn()],
+       ['dark','🌙 深色窗口',!!GBT.cfg.dark],
        ['status','▭ 状态栏',GBT.cfg.status!==false],['run','▤ 显示运行中窗口',GBT.cfg.showRunning!==false],
        ['grid','⊞ 网格吸附',GBT.cfg.iconGrid!==false]]
       .map(q=>'<button data-q="'+q[0]+'" class="'+(q[2]?'on':'')+'">'+q[1]+'</button>').join('')+'</div>'+
@@ -2300,8 +2455,8 @@ function drawNotify(){
   $('snSet').onclick=()=>{ n.classList.remove('show'); openWin('control'); };
   n.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.q;
-    if(k==='wi') GBT.cfg.net=GBT.cfg.net===false;
-    else if(k==='bt') GBT.cfg.bt=GBT.cfg.bt===false;
+    if(k==='wi'){ n.classList.remove('show'); openWin('network'); return; }
+    else if(k==='bt'){ n.classList.remove('show'); openWin('bluetooth'); return; }
     else if(k==='dark') GBT.cfg.dark=!GBT.cfg.dark;
     else if(k==='status') GBT.cfg.status=!GBT.cfg.status;
     else if(k==='run') GBT.cfg.showRunning=GBT.cfg.showRunning===false;
@@ -2363,7 +2518,7 @@ window.addEventListener('message',e=>{
   if(d.act==='notify') sysNotify(d.title,d.body);
   else if(d.act==='open'&&WIN_APPS[d.id]) openWin(d.id);
   else if(d.act==='clip'){ sysClipAdd(d.text); if(d.text&&navigator.clipboard) navigator.clipboard.writeText(d.text).catch(()=>{}); }
-  else if(d.act==='info') sysNotify('系统','当前 '+(GBT.rom?GBT.rom.name:'GBTAllui')+' · '+GBT.apps.length+' 个应用包');
+  else if(d.act==='info') sysNotify('系统','当前 '+(GBT.rom?GBT.rom.name:'GPT ALL OS')+' · '+GBT.apps.length+' 个应用包');
 });
 
 /* ---------- 覆盖窗口创建：最大化 / 最小化 / 拖动 / 吸附 / 层级 ---------- */
@@ -2555,7 +2710,7 @@ renderStartMenu=function(rec){
   const recent=(SYS.recent||[]).slice(0,6);
   box.innerHTML='<div class="sm-search">🔍 <input id="ssIn" placeholder="搜索应用、文件、系统模板"></div>'+
     '<div id="ssOut" style="display:none"></div>'+
-    '<div class="sm-body"><div class="sm-h"><b>'+(rec?'最近任务':'已固定')+'</b><span>'+apps.length+' 个应用 · '+(GBT.rom?gbtEsc(GBT.rom.name):'GBTAllui')+'</span></div>'+
+    '<div class="sm-body"><div class="sm-h"><b>'+(rec?'最近任务':'已固定')+'</b><span>'+apps.length+' 个应用 · '+(GBT.rom?gbtEsc(GBT.rom.name):'GPT ALL OS')+'</span></div>'+
     '<div class="gd-grid" id="gdGrid">'+(rec
       ?Object.keys(DESK.wins||{}).map(id=>{const a=gbtAppMeta(id);return a?'<button data-app="'+gbtEsc(id)+'"><i>'+gbtEsc(a.icon)+'</i>'+gbtEsc(a.name)+'<small>运行中</small></button>':'';}).join('')||'<div class="gd-empty">还没有打开过应用</div>'
       :apps.map(a=>'<button data-app="'+gbtEsc(a.id)+'"><i>'+gbtEsc(a.icon)+'</i>'+gbtEsc(a.name)+(a.sys?'':'<small>安装包 v'+gbtEsc(a.version)+'</small>')+'</button>').join(''))+'</div>'+
@@ -2645,7 +2800,7 @@ const SYS_WIN={
       (GBT.apps.length?GBT.apps.map(a=>'<div class="tm-row"><span>'+gbtEsc(a.icon)+'</span><b>'+gbtEsc(a.name)+'</b>'+
         '<small>v'+gbtEsc(a.version)+' · '+gbtEsc(a.from||'')+'</small><button data-cpopen="'+gbtEsc(a.id)+'">打开</button>'+
         '<button data-cpdel="'+gbtEsc(a.id)+'">卸载</button></div>').join(''):'<div class="gbt-empty">还没有安装应用包</div>')+'</div></div>'+
-    '<div class="gbt-sec"><b>ⓘ 关于</b><div class="gbt-hint">'+(GBT.rom?gbtEsc(GBT.rom.name)+' v'+gbtEsc(GBT.rom.version):'GBTAllui 原始系统')+
+    '<div class="gbt-sec"><b>ⓘ 关于</b><div class="gbt-hint">'+(GBT.rom?gbtEsc(GBT.rom.name)+' v'+gbtEsc(GBT.rom.version):'GPT ALL OS 原始系统')+
       ' · 皮肤 '+gbtEsc(c.skin||'gbtallui')+' · 安卓式框架 · <button id="cpInfo">查看系统信息</button> <button id="cpFlash">⚡ 换系统模板</button></div></div></div>';
   const upd=(k,v)=>{ c[k]=v; gbtSaveCfg(); gbtApplyUI(); };
   $('cpAccent').oninput=e=>upd('accent',e.target.value);
@@ -2668,7 +2823,7 @@ const SYS_WIN={
  sysinfo(b){
   const used=JSON.stringify([GBT.cfg,GBT.apps,SYS.iconPos]).length;
   b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>ⓘ 系统信息</b><div class="si-grid">'+
-    [['系统',GBT.rom?GBT.rom.name:'GBTAllui 原始系统'],['版本',GBT.rom?GBT.rom.version:'1.0'],
+    [['系统',GBT.rom?GBT.rom.name:'GPT ALL OS 原始系统'],['版本',GBT.rom?GBT.rom.version:'1.0'],
      ['框架','安卓式框架 · 网页操作系统内核'],['皮肤',GBT.cfg.skin||'gbtallui'],
      ['已装应用',GBT.apps.length+' 个'],['系统应用',Object.keys(GBT_SYS).length+' 个'],
      ['导入文件',GBT.files.length+' 个'],['运行中窗口',Object.keys(DESK.wins||{}).length+' 个'],
@@ -2747,6 +2902,88 @@ const SYS_WIN={
     '<div class="gbt-row"><button id="lkGo" class="gp">🔒 立即锁屏</button></div></div></div>';
   $('lkGo').onclick=()=>sysLock();
  },
+ network(b){
+  const draw=()=>{
+    const i=netInfo(), on=netOn(), cur=NET_APS.find(a=>a.id===NET.ap)||NET_APS[0];
+    b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>📶 网络连接</b>'+
+      '<div class="net-hero '+(on&&i.online?'ok':'off')+'"><div class="nh-ico">'+(on?(i.online?'📶':'⚠️'):'🚫')+'</div>'+
+      '<div><b>'+(on?(i.online?'已连接网络':'设备离线'):'网络已断开')+'</b>'+
+      '<small>'+(on?gbtEsc(i.type)+' · '+gbtEsc(cur.name):'系统内所有联网请求已被拦截')+'</small></div></div>'+
+      '<div class="gbt-row"><button id="nwToggle" class="gp">'+(on?'⏻ 断开网络':'⚡ 连接网络')+'</button>'+
+      '<button id="nwTest">⟳ 测速全部网络</button><button id="nwRefresh">刷新状态</button></div>'+
+      '<div class="gbt-hint">这个开关真实控制系统的联网请求：系统内浏览器、安装包下载、站内代理、AI 通道都会被拦截；设备本身是否在线由浏览器的 navigator.onLine 决定，不模拟。</div></div>'+
+      '<div class="gbt-sec"><b>真实网络参数 · Network Information API</b><div class="tm-list">'+
+      [['浏览器在线',i.online?'是':'否'],['连接类型',i.type],['有效类型',i.effective],['下行带宽',i.downlink],
+       ['往返延迟',i.rtt],['省流量模式',i.saveData],['当前接入点',cur.name],
+       ['真实电量',NET.battery?Math.round(NET.battery.level*100)+'%':'本机不支持 Battery API']]
+      .map(x=>'<div class="tm-row"><b>'+gbtEsc(x[0])+'</b><small style="flex:1">'+gbtEsc(x[1])+'</small></div>').join('')+
+      '</div></div>'+
+      '<div class="gbt-sec"><b>可用网络 · 单独连接</b>'+NET_APS.map(a=>{
+        const ms=NET.ping[a.id];
+        return '<div class="net-ap'+(NET.ap===a.id?' on':'')+'"><span>'+(NET.ap===a.id?'●':'○')+'</span>'+
+          '<div><b>'+gbtEsc(a.name)+'</b><small>'+gbtEsc(a.hint)+'</small></div>'+
+          '<em>'+(Object.prototype.hasOwnProperty.call(NET.ping,a.id)?(ms==null?'不可用':ms+' ms'):'未测速')+'</em>'+
+          '<button data-nw="'+gbtEsc(a.id)+'">'+(NET.ap===a.id?'已接入':'连接')+'</button></div>'; }).join('')+
+      '<div class="gbt-hint">「连接」会把这个网络设成系统默认通道，并真实发起一次请求测量往返延迟。</div></div>'+
+      '<div class="gbt-sec"><b>连接日志</b><div class="gbt-hint" style="font-family:monospace">'+
+      (NET.log.slice(0,12).map(gbtEsc).join('<br>')||'暂无')+'</div></div></div>';
+    $('nwToggle').onclick=()=>{ netToggle(!on); draw(); };
+    $('nwRefresh').onclick=draw;
+    $('nwTest').onclick=()=>{ $('nwTest').textContent='测速中…'; netTestAll().then(()=>{ if($('dw_network')) draw(); }); };
+    b.querySelectorAll('[data-nw]').forEach(x=>x.onclick=async()=>{
+      const a=netSetAp(x.dataset.nw); toast('已连接 '+a.name+'，正在测延迟…');
+      try{ NET.ping[a.id]=await netPing(a); }catch(e){ NET.ping[a.id]=null; }
+      netLog(a.name+' 延迟 '+(NET.ping[a.id]==null?'不可用':NET.ping[a.id]+'ms'));
+      if($('dw_network')) draw(); });
+  };
+  draw();
+  netTestAll().then(()=>{ if($('dw_network')) draw(); });
+ },
+ bluetooth(b){
+  const draw=()=>{
+    const sup=btSupported(), on=btOn(), live=BT.devices.filter(d=>d.connected).length;
+    b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🅱 蓝牙</b>'+
+      '<div class="net-hero '+(on&&live?'ok':(on?'idle':'off'))+'"><div class="nh-ico">'+(on?'🅱':'🚫')+'</div>'+
+      '<div><b>'+(on?(live?'已连接 '+live+' 台设备':'蓝牙已打开 · 未连接设备'):'蓝牙已关闭')+'</b>'+
+      '<small>'+(sup?'Web Bluetooth 可用 · 连接真实设备':'当前浏览器不支持 Web Bluetooth')+'</small></div></div>'+
+      '<div class="gbt-row"><button id="btToggle" class="gp">'+(on?'⏻ 关闭蓝牙':'⚡ 打开蓝牙')+'</button>'+
+      '<button id="btAdd"'+(on&&sup?' class="gp"':' disabled')+'>＋ 连接蓝牙设备</button>'+
+      '<button id="btScan"'+(on&&sup?'':' disabled')+'>📡 扫描附近设备</button></div>'+
+      '<div class="gbt-hint">连接时会弹出浏览器/系统的真实蓝牙设备选择器；连上后通过 GATT 读取真实服务和特征值（如电量）。'+
+      '需 Chrome / Edge + HTTPS + 本机有蓝牙硬件；浏览器安全策略要求每次连接都由用户手动确认，不能后台自动重连。</div></div>'+
+      '<div class="gbt-sec"><b>已配对 / 已连接设备</b><div class="tm-list">'+
+      (BT.devices.length?BT.devices.map((d,i)=>'<div class="tm-row"><span>🅱</span><b>'+gbtEsc(d.name)+
+        (d.connected?'':'（已断开）')+'</b><small>'+d.services.length+' 个服务'+(d.battery!=null?' · 电量 '+d.battery+'%':'')+'</small>'+
+        '<button data-btbat="'+i+'"'+(d.connected?'':' disabled')+'>读电量</button>'+
+        '<button data-btdis="'+i+'"'+(d.connected?'':' disabled')+'>断开</button></div>').join(''):
+        '<div class="gbt-empty">还没有连接过蓝牙设备</div>')+'</div>'+
+      (btHistory().length?'<div class="gbt-hint">历史设备：'+btHistory().slice(0,6).map(h=>gbtEsc(h.name)).join('、')+'</div>':'')+'</div>'+
+      (BT.ads.length?'<div class="gbt-sec"><b>扫描到的附近设备</b><div class="tm-list">'+
+        BT.ads.slice(0,12).map(a=>'<div class="tm-row"><span>📡</span><b>'+gbtEsc(a.name)+'</b><small>信号 '+gbtEsc(a.rssi)+' dBm</small></div>').join('')+
+        '</div><div class="gbt-row"><button id="btStopScan">停止扫描</button></div></div>':'')+
+      '<div class="gbt-sec"><b>蓝牙日志</b><div class="gbt-hint" style="font-family:monospace">'+
+      (BT.log.slice(0,12).map(gbtEsc).join('<br>')||'暂无')+'</div></div></div>';
+    $('btToggle').onclick=()=>{ btToggle(!on); draw(); };
+    $('btAdd').onclick=async()=>{
+      if(!sup){ toast('当前浏览器不支持 Web Bluetooth，请用 Chrome / Edge 打开本站'); return; }
+      if(BT.busy) return; BT.busy=true; $('btAdd').textContent='等待设备选择器…';
+      try{ const r=await btConnect(); toast('✓ 已连接 '+r.name); }
+      catch(e){ toast('蓝牙连接：'+e.message); btLog('连接失败：'+e.message); }
+      finally{ BT.busy=false; if($('dw_bluetooth')) draw(); }
+    };
+    $('btScan').onclick=async()=>{ try{ await btScan(); toast('正在扫描附近蓝牙设备…'); setTimeout(()=>{ if($('dw_bluetooth')) draw(); },1500); }
+      catch(e){ toast(e.message); btLog('扫描：'+e.message); } };
+    const stop=$('btStopScan'); if(stop) stop.onclick=()=>{ try{ BT.scan&&BT.scan.stop(); }catch(_){}
+      BT.scan=null; BT.ads=[]; btLog('停止扫描'); draw(); };
+    b.querySelectorAll('[data-btdis]').forEach(x=>x.onclick=()=>{ btDisconnect(BT.devices[+x.dataset.btdis]); draw(); });
+    b.querySelectorAll('[data-btbat]').forEach(x=>x.onclick=async()=>{
+      const d=BT.devices[+x.dataset.btbat];
+      try{ const v=await btBattery(d); toast('✓ '+d.name+' 电量 '+v+'%'); }
+      catch(e){ toast('读取失败：'+e.message); btLog('读电量失败：'+e.message); }
+      if($('dw_bluetooth')) draw(); });
+  };
+  draw();
+ },
  official(b){
   const r=GBT.rom||{}, name=gbtSysTitle(r), ver=r.version||'1.0';
   b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>Ⓥ 官方正版系统入口</b>'+
@@ -2758,7 +2995,7 @@ const SYS_WIN={
     (r.real?'<div class="gbt-row"><button id="ofOpen" class="gp">↗ 打开 ' +gbtEsc(r.realName||'厂商官方')+'</button>'+
       '<button id="ofIn">🌐 在系统内浏览器打开</button></div>'+
       '<div class="gbt-hint">'+gbtEsc(r.realDesc||'厂商官方渠道')+'</div>':
-      '<div class="gbt-hint">当前是 GBTAllui 原始系统（自有系统，无厂商内核）。到「刷入系统」选一个机型和版本，一键刷机后这里会出现对应的官方正版入口。</div>')+
+      '<div class="gbt-hint">当前是 GPT ALL OS 原始系统（自有系统，无厂商内核）。到「刷入系统」选一个机型和版本，一键刷机后这里会出现对应的官方正版入口。</div>')+
     '<div class="honest" style="margin-top:10px"><b>说明：</b>厂商正版内核（Windows NT / HarmonyOS 内核）需要官方授权、真机或官方云电脑，'+
     '网页不会加载或分发系统镜像；此处的官方入口是厂商自己的正版渠道，Windows 365 / Azure 虚拟桌面等可在浏览器里直接使用正版 Windows。</div></div>'+
     '<div class="gbt-sec"><b>版本信息</b><div class="tm-list">'+
