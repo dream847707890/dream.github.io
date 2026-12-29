@@ -841,7 +841,19 @@ const CLOUD_PC = [
    note:'微软官方开发者云电脑（预配置开发环境的正版 Windows），需 Microsoft Entra ID 与 Dev Box 许可。'},
   {id:'w365-faq',name:'Windows 365 · 官方方案与许可说明',kind:'官方说明',
    url:'https://www.microsoft.com/zh-cn/windows-365/',official:'Microsoft',
-   note:'微软官方云电脑产品页：商业版 / 企业版 / Flex 均为按月订阅，由微软托管基础设施与授权。'}
+   note:'微软官方云电脑产品页：商业版 / 企业版 / Flex 均为按月订阅，由微软托管基础设施与授权。'},
+  {id:'w365-trial',name:'Windows 365 · 30 天免费试用',kind:'官方免费试用',
+   url:'https://www.microsoft.com/en-us/windows-365/business/windows-365-free-trial-b',official:'Microsoft',
+   note:'官方 2 vCPU / 8GB / 128GB 云电脑免费试用最多 30 天，浏览器里「在浏览器中打开」即正版 Windows 11 桌面。需信用卡验证，试用后自动按订阅收费，可随时取消。'},
+  {id:'azure-free',name:'Azure 免费账户 · 12 个月免费 Windows VM',kind:'官方免费额度',
+   url:'https://azure.microsoft.com/zh-cn/free/',official:'Microsoft Azure',
+   note:'新用户 30 天 $200 额度 + 12 个月每月 750 小时 B1s Windows Server VM（1 vCPU / 1GB），可用 RDP / noVNC 接进虚拟机中心。需银行卡验证，规格较低。'},
+  {id:'azure-student',name:'Azure for Students · 无需信用卡',kind:'官方免费额度',
+   url:'https://azure.microsoft.com/zh-cn/free/students/',official:'Microsoft Azure',
+   note:'学生邮箱验证即可得 $100 / 12 个月额度，无需信用卡，可开 Windows VM 后用远程桌面接入。仅限全日制学生。'},
+  {id:'win11arm-iso',name:'Windows 11 ARM64 · 官方安装镜像',kind:'官方镜像',
+   url:'https://www.microsoft.com/en-us/software-download/windows11arm64',official:'Microsoft',
+   note:'微软自 2024-12 起公开提供官方 Windows 11 ARM64 ISO。适合在你自己支持硬件虚拟化的电脑上用 UTM / QEMU 装正版系统；本站服务器无 KVM，跑不动。'}
 ];
 function cloudPc(res){ send(res,200,JSON.stringify({ok:true,items:CLOUD_PC})); }
 

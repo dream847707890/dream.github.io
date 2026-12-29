@@ -481,13 +481,14 @@ let CLOUD_ITEMS=[];
 function secCloudPC(){
   const desk=window.GPTAllDesktop;
   $('moreBody').innerHTML='<h3>☁ 微软官方云电脑 · 网页里打开正版 Windows</h3>'+
-    '<p>我按你说的去查了可行路径：<strong>浏览器里直接进正版 Windows 确实有官方方案</strong>——微软把授权 Windows 跑在自己的云端，用官方 Web 客户端把画面串流到浏览器。下面都是微软官方入口，登录后选「在浏览器中打开」就是真正的 Windows 11 / 10 桌面。</p>'+
-    '<div class="ext-sub">微软官方入口</div><div id="cpList" class="more-cards"><div class="mcard"><b>正在读取官方清单…</b></div></div>'+
+    '<p>我按你说的去查了可行路径：<strong>浏览器里直接进正版 Windows 确实有官方方案</strong>——微软把授权 Windows 跑在自己的云端，用官方 Web 客户端把画面串流到浏览器。下面都是微软官方入口，含 <strong>30 天免费试用</strong> 与 <strong>12 个月免费额度</strong>，登录后选「在浏览器中打开」就是真正的 Windows 11 / 10 桌面。</p>'+
+    '<div class="ext-sub">微软官方入口（含免费试用 / 免费额度）</div><div id="cpList" class="more-cards"><div class="mcard"><b>正在读取官方清单…</b></div></div>'+
     (desk?'<div class="ext-sub">桌面版专属能力（网页做不了，装了桌面版才能用）</div>'+
       '<div class="free-actions"><button class="btn primary" id="cpDetect">⟳ 检测本机虚拟机 / 镜像 / 远程桌面端口</button>'+
       '<button class="btn" id="cpRdp">▣ 调用本机官方远程桌面客户端</button></div><div id="cpLocal" class="ext-sub"></div>':'')+
-    '<div class="honest"><b>为什么本站不能「自动配置出」一台免费正版 Windows：</b>托管本站的服务器没有 /dev/kvm、没有虚拟化软件、也没有系统镜像与微软授权；浏览器沙箱也不能运行 Windows 内核。查到的浏览器内模拟器（v86 / WebVM / QEMU-WASM）只支持 32 位、内存约 256 MB，实际能跑的是 Win95/98/2000，Win7 只是实验性演示且要自备合法镜像，Win10/11 不现实。<br>'+
-    '所以只有三条真实路径：① <strong>微软官方云电脑</strong>（Windows 365 / Azure Virtual Desktop / Dev Box，需订阅与组织账号，官方 Web 客户端登录页不允许被第三方站点嵌入）；② <strong>你自己的远程 Windows</strong>，填 noVNC / Guacamole / RDP Web 地址接进虚拟机中心；③ <strong>本机一键配置脚本</strong>装好真实虚拟机后自动接入。桌面版和手机端还能用微软 <strong>Windows App</strong> 官方客户端直连云电脑，这是网页里做不到的。</div>';
+    '<div class="honest"><b>为什么本站不能「自动配置出」一台免费正版 Windows：</b>托管本站的服务器没有 /dev/kvm，也没有微软授权与系统镜像；嵌套虚拟化必须由宿主管理程序透传，在容器里装任何软件都拿不到 /dev/kvm，只能走 QEMU TCG 软件模拟，而 Windows 11 要求 ≥4GB 内存、TPM 2.0、Secure Boot、64GB 盘，TCG 下开机以小时计、无法交互。<br>'+
+    '<b>2026 年新出现的浏览器内 WASM 方案（已查证，仍不够）：</b>QEMU-Wasm / QemuWeb / UTM-Web(v64) 已能在浏览器里跑 x86_64 / ARM64 客户机、导入 VHDX / QCOW2、用 OVMF UEFI，纯静态部署到 GitHub Pages；但 x86 上限 2047 MiB、无 KVM 与 TPM、VGA 软渲染，Win11 仍卡在硬件要求。CheerpX 1.5.4 只支持 32 位 x86 + Linux 系统调用（WebVM 是 Debian）；Execute（2026-12）用 Wine 11.23 + kwemu 在浏览器跑 32/64 位 Windows .exe，但不启动完整 Windows 桌面。<br>'+
+    '<b>能真正跑上去的三条路：</b>① <strong>微软官方云电脑免费试用</strong>（Windows 365 30 天 2vCPU/8GB，官方 Web 客户端在浏览器里进正版 Win11；需信用卡，官方登录页不允许被第三方站点嵌入）；② <strong>免费额度开一台 Windows VM</strong>（Azure 免费账户 12 个月 B1s / Azure for Students 无需信用卡），把 noVNC / Guacamole / RDP Web 地址填进虚拟机中心，点「⚡ 进入真实 Windows」直接进真电脑，这是本站唯一能接进虚拟机栏目里的真 Windows；③ <strong>本机一键配置脚本</strong>装好真实虚拟机后自动接入。微软自 2024-12 起还公开提供官方 Windows 11 ARM64 ISO，适合在你自己有硬件虚拟化的电脑上用 UTM / QEMU 安装。桌面版和手机端还能用 <strong>Windows App</strong> 官方客户端直连云电脑。</div>';
   fetch('/api/cloud/pc',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
     .then(r=>r.json()).then(j=>{ CLOUD_ITEMS=j.items||[]; cpRender(); }).catch(()=>{ $('cpList').innerHTML='<div class="mcard"><b>清单读取失败，可刷新重试</b></div>'; });
   function cpRender(){
@@ -3063,6 +3064,10 @@ function edgeWsPath(){
 }
 function edgeTabs(box){
   const t=$('edgTabs'); if(!t) return;
+  /* 5 秒轮询不该重绘没变化的标签条，否则会吞掉正在进行的点击 */
+  const sig=EDGE.tab+'|'+EDGE.tabs.map(x=>x.id+':'+(x.title||'')+':'+(x.active?'1':'0')).join('|');
+  if(t.dataset.sig===sig) return;
+  t.dataset.sig=sig;
   t.innerHTML=EDGE.tabs.map(x=>'<button data-et="'+gbtEsc(x.id)+'" class="'+(x.id===EDGE.tab?'on':'')+'" title="'+gbtEsc(x.url)+'">'+
     '<span>'+gbtEsc((x.title||x.url||'新标签').slice(0,16))+'</span><i data-ec="'+gbtEsc(x.id)+'">×</i></button>').join('')+
     '<button id="edgNew" title="新建标签">＋</button>';
@@ -3074,7 +3079,9 @@ function edgeTabs(box){
 }
 function edgeSync(){
   return edgeApi('tabs').then(j=>{ EDGE.tabs=j.tabs;
-    if(!EDGE.tabs.find(x=>x.id===EDGE.tab)) EDGE.tab=(EDGE.tabs.find(x=>x.attached)||EDGE.tabs[0]||{}).id||'';
+    /* 以服务端记录的「真正前台标签」为准，避免 UI 与 noVNC 画面不同步 */
+    const act=EDGE.tabs.find(x=>x.active); if(act) EDGE.tab=act.id;
+    else if(!EDGE.tabs.find(x=>x.id===EDGE.tab)) EDGE.tab=(EDGE.tabs[0]||{}).id||'';
     edgeTabs(); const cur=EDGE.tabs.find(x=>x.id===EDGE.tab), inp=$('edgUrl');
     if(inp&&cur&&document.activeElement!==inp) inp.value=cur.url||'';
     const f=$('edgFoot'); if(f) f.textContent='真实 Chromium · '+EDGE.tabs.length+' 个标签 · CDP 驱动 · '+
