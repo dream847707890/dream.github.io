@@ -460,7 +460,7 @@ function secBrowser(){
     '<div class="mcard"><b>连接状态</b><small id="mbState">点击「打开 Edge 真浏览器」时会自动启动服务端串流栈，首次约需 3~6 秒。</small></div></div>'+
     '<div class="honest"><b>为什么以前会弹 noVNC「未连接上服务器」：</b>串流用的 Xvfb / Chromium / x11vnc 是服务端进程，沙箱休眠后会被回收，而旧的启动判断被残留的 X11 socket 文件骗过，以为屏幕还在，于是 5900 端口没人监听，noVNC 就报「未准备好 / 重新连接」。现在改成真探测 + 每 12 秒自愈，打开时还会先主动拉起并等就绪再连。</div>';
   $('mbOpen').onclick=()=>{ closeOv('moreOverlay'); gbtOpenEdgeOverlay(); };
-  $('mbStart').onclick=()=>{ closeOv('moreOverlay'); gbtOpenEdgeOverlay('https://www.bing.com'); };
+  $('mbStart').onclick=()=>{ closeOv('moreOverlay'); gbtOpenEdgeOverlay('https://cn.bing.com'); };
   $('mbOld').onclick=()=>{ closeOv('moreOverlay'); window.BrowserAPI&&window.BrowserAPI.open(); };
 }
 function secMail(){
@@ -3075,7 +3075,7 @@ function edgeTabs(box){
     if(e.target.dataset.ec){ e.stopPropagation(); edgeApi('close',{targetId:e.target.dataset.ec}).then(edgeSync); return; }
     EDGE.tab=b.dataset.et; edgeApi('activate',{targetId:EDGE.tab}).then(edgeSync);
   });
-  if($('edgNew')) $('edgNew').onclick=()=>edgeApi('new',{url:'https://www.bing.com'}).then(j=>{ EDGE.tab=j.targetId; return edgeSync(); });
+  if($('edgNew')) $('edgNew').onclick=()=>edgeApi('new',{url:'https://cn.bing.com'}).then(j=>{ EDGE.tab=j.targetId; return edgeSync(); });
 }
 function edgeSync(){
   return edgeApi('tabs').then(j=>{ EDGE.tabs=j.tabs;
@@ -3129,20 +3129,24 @@ function gbtEdgeWin(b,initialUrl){
     '<div class="edg-foot" id="edgFoot">正在连接服务端真实 Chromium…</div></div>';
   const url=()=>{ const v=$('edgUrl').value.trim(); return v; };
   const go=()=>{ if(!url()) return; edgeApi('nav',{url:url(),targetId:EDGE.tab})
-    .then(j=>{ EDGE.tab=j.targetId; $('edgFoot').textContent='✓ 已由 CDP 导航到 '+j.url; return edgeSync(); })
+    .then(j=>{ EDGE.tab=j.targetId;
+      $('edgFoot').textContent=(j.warn?'⚠ '+j.warn:'✓ 已由 CDP 导航到 '+j.url);
+      if(j.warn) toast(j.warn);
+      if(j.url&&$('edgUrl')) $('edgUrl').value=j.url;
+      return edgeSync(); })
     .catch(e=>$('edgFoot').textContent='✗ '+e.message); };
   $('edgGo').onclick=go;
   $('edgUrl').onkeydown=e=>{ if(e.key==='Enter') go(); };
   $('edgBack').onclick=()=>edgeApi('back',{targetId:EDGE.tab}).then(edgeSync);
   $('edgFwd').onclick=()=>edgeApi('forward',{targetId:EDGE.tab}).then(edgeSync);
   $('edgReload').onclick=()=>edgeApi('reload',{targetId:EDGE.tab}).then(edgeSync);
-  $('edgHome').onclick=()=>{ $('edgUrl').value='https://www.bing.com'; go(); };
+  $('edgHome').onclick=()=>{ $('edgUrl').value='https://cn.bing.com'; go(); };
   $('edgMode').onclick=()=>{ if(EDGE.mode==='vnc'){ edgeFrameMode(); toast('已切换到 CDP 截图流'); } else { edgeVncMode(); toast('已切换到 noVNC 串流'); } };
-  $('edgApp').onclick=()=>{ const u=$('edgUrl').value.trim()||'https://www.bing.com';
+  $('edgApp').onclick=()=>{ const u=$('edgUrl').value.trim()||'https://cn.bing.com';
     $('edgFoot').textContent='正在把 '+u+' 装成系统应用…';
     gbtInstallFromUrl(u,'app').then(t=>$('edgFoot').textContent='✓ '+t)
       .catch(e=>$('edgFoot').textContent='✗ '+e.message); };
-  $('edgDl').onclick=()=>{ const u=$('edgUrl').value.trim()||'https://www.bing.com';
+  $('edgDl').onclick=()=>{ const u=$('edgUrl').value.trim()||'https://cn.bing.com';
     gbtInstallFromUrl(u,'file').then(t=>$('edgFoot').textContent='✓ '+t)
       .catch(e=>$('edgFoot').textContent='✗ '+e.message); };
   const foot=$('edgFoot');
@@ -3158,6 +3162,11 @@ function gbtEdgeWin(b,initialUrl){
         ' / x11vnc '+(j.stack.x11vnc?'✓':'✗')+' / websockify '+(j.stack.websockify?'✓':'✗');
       EDGE.ready=true;
       if(initialUrl) return edgeApi('nav',{url:initialUrl,targetId:EDGE.tab});
+      /* 当前标签停在空白页或被出口阻断的 Google/YouTube（502）时，自动换到可达的必应，避免用户只看到错误页 */
+      const act=(j.tabs||[]).find(t=>t.active)||(j.tabs||[])[0];
+      if(act&&(!act.url||act.url==='about:blank'||/(^|\.)(google\.|youtube\.)/i.test((()=>{try{return new URL(act.url).hostname}catch(_){return ''}})()))){
+        return edgeApi('nav',{url:'https://cn.bing.com/',targetId:act.id});
+      }
     }).then(j=>{ if(j&&j.url&&$('edgUrl')) $('edgUrl').value=j.url; return edgeSync(); })
       .catch(e=>{ if(foot) foot.textContent='串流栈启动失败：'+e.message+'（点 ⟳ 重新连接）'; });
   };
@@ -3336,7 +3345,7 @@ const FEAT_ACTS=[
  ['devinfo','本机设备信息','💻',()=>{ openWin('sysinfo'); return navigator.userAgent.slice(0,80); }],
  ['appmgr','应用管理','📦',()=>{ openWin('appmgr'); return '已打开应用管理'; }],
  ['featcenter','功能中心','✨',()=>{ openWin('features'); return FEATS.length+' 个功能可用'; }],
- ['edgenew','Edge 新建标签','🌐',()=>{ edgeApi('new',{url:'https://www.bing.com'}); openWin('browser'); return '真实 Chromium 已新建标签'; }],
+ ['edgenew','Edge 新建标签','🌐',()=>{ edgeApi('new',{url:'https://cn.bing.com'}); openWin('browser'); return '真实 Chromium 已新建标签'; }],
  ['edgemode','切换 Edge 串流','⇄',()=>{ openWin('browser'); setTimeout(()=>$('edgMode')&&$('edgMode').click(),300); return '已切换串流方式'; }]
 ];
 FEAT_ACTS.forEach(x=>feat(x[0],x[1],x[2],'系统动作',x[3]));

@@ -51,7 +51,9 @@ function serveStatic(req, res, pathname) {
   fs.stat(file, (e, st) => {
     if (e || !st.isFile()) return send(res, 404, 'not found: ' + rel, 'text/plain; charset=utf-8');
     const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
+    /* 前端资源禁用强缓存：每次打开都向服务端确认版本，避免用户卡在旧 JS 上 */
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size,
+      'Cache-Control': 'no-store, no-cache, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' });
     fs.createReadStream(file).pipe(res);
   });
 }
