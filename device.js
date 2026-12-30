@@ -210,6 +210,8 @@ const MORE_SECS=[
   {id:'video',name:'▶ 视频中心'},
   {id:'progress',name:'◷ 进度与浮窗'},
   {id:'browser',name:'🌐 浏览器（真 Edge）'},
+  {id:'youtube',name:'▶ YouTube 应用'},
+  {id:'bili',name:'📺 哔哩哔哩应用'},
   {id:'mail',name:'✉ AI 邮箱'},
   {id:'mc',name:'⛏ 我的世界'},
   {id:'games',name:'▶ 小游戏'},
@@ -226,7 +228,7 @@ function renderMore(){
     EXT_BTNS.map((b,i)=>'<button data-eb="'+i+'">⌁ '+esc(b.label)+'</button>').join('');
   $('moreNav').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ MORE_CUR=b.dataset.s; renderMore(); });
   $('moreNav').querySelectorAll('[data-eb]').forEach(b=>b.onclick=()=>{ try{ EXT_BTNS[+b.dataset.eb].fn(); }catch(e){ toast('扩展出错：'+e.message); } });
-  ({network:secNetwork,vm:secVM,cloudpc:secCloudPC,video:secVideo,progress:secProgress,browser:secBrowser,mail:secMail,mc:secMC,games:secGames,todo:secTodo,notes:secNotes,tools:secTools,about:secAbout})[MORE_CUR]?.();
+  ({network:secNetwork,vm:secVM,cloudpc:secCloudPC,video:secVideo,progress:secProgress,browser:secBrowser,youtube:()=>secApp('youtube'),bili:()=>secApp('bili'),mail:secMail,mc:secMC,games:secGames,todo:secTodo,notes:secNotes,tools:secTools,about:secAbout})[MORE_CUR]?.();
 }
 function secNetwork(){
   const regions=[['cn','中国大陆'],['us','美国'],['jp','日本'],['sg','新加坡'],['de','德国'],['uk','英国'],['fr','法国'],['kr','韩国'],['au','澳大利亚'],['ca','加拿大'],['br','巴西'],['in','印度']];
@@ -462,6 +464,24 @@ function secBrowser(){
   $('mbOpen').onclick=()=>{ closeOv('moreOverlay'); gbtOpenEdgeOverlay(); };
   $('mbStart').onclick=()=>{ closeOv('moreOverlay'); gbtOpenEdgeOverlay('https://cn.bing.com'); };
   $('mbOld').onclick=()=>{ closeOv('moreOverlay'); window.BrowserAPI&&window.BrowserAPI.open(); };
+}
+/* ---------- 真实应用栏目：YouTube / 哔哩哔哩 ---------- */
+const EDGE_APPS={
+  youtube:{id:'youtube',name:'YouTube',icon:'▶',home:'https://www.youtube.com/',mobile:false,color:'#dc2626',
+    desc:'在服务端真实 Chromium 里以应用模式运行 YouTube（无地址栏、无标签栏，整屏都是 YouTube 页面），支持搜索、播放、登录等真实操作。'},
+  bili:{id:'bili',name:'哔哩哔哩',icon:'📺',home:'https://m.bilibili.com/',mobile:true,color:'#fb7299',
+    desc:'在服务端真实 Chromium 里以应用模式运行哔哩哔哩（移动版页面 + 移动 UA，规避该服务器出口对桌面视频页的 412 风控，可直接播放视频）。'}
+};
+function secApp(kind){
+  const a=EDGE_APPS[kind]; if(!a) return;
+  $('moreBody').innerHTML='<h3>'+a.icon+' '+a.name+' · 真实应用</h3>'+
+    '<p>'+a.desc+'</p>'+
+    '<div><button class="btn primary" id="mbAppOpen">'+a.icon+' 打开 '+a.name+'</button></div>'+
+    '<div class="more-cards"><div class="mcard"><b>✓ 真实应用模式</b><small>与 Edge 真浏览器同一套服务端 Chromium + noVNC 串流，但隐藏浏览器标签栏和地址栏，只保留返回 / 刷新 / 首页，打开后就是全屏应用界面。</small></div>'+
+    '<div class="mcard"><b>独立标签</b><small>每次打开会在真实 Chromium 里使用该应用的独立标签，不会覆盖你在 Edge 里打开的其他网页。</small></div></div>'+
+    '<div class="honest"><b>说明：</b>这是把真实站点当作应用来跑（真实 Chromium 渲染 + 真实交互），不是仿制的界面，也不依赖 iframe 嵌入，因此不受 X-Frame-Options 限制。'+
+    (kind==='youtube'?'当前服务器网络出口若无法访问 YouTube，页面会停在浏览器自身的网络错误页——这是网络出口限制，不是应用伪造或替换。':'')+'</div>';
+  $('mbAppOpen').onclick=()=>{ closeOv('moreOverlay'); gbtOpenEdgeApp(kind); };
 }
 function secMail(){
   const a=window.MailAPI?window.MailAPI.account():{};
@@ -710,6 +730,8 @@ $('deviceStripBtn').onclick=openDevice;
 $('closeDevice').onclick=()=>closeOv('deviceOverlay');
 $('openMore').onclick=()=>openMore('network');
 $('openBrowserBtn').onclick=()=>gbtOpenEdgeOverlay();
+if($('openYtBtn')) $('openYtBtn').onclick=()=>gbtOpenEdgeApp('youtube');
+if($('openBiliBtn')) $('openBiliBtn').onclick=()=>gbtOpenEdgeApp('bili');
 $('openMailBtn').onclick=()=>window.MailAPI&&window.MailAPI.open();
 $('closeMore').onclick=()=>closeOv('moreOverlay');
 renderDeviceStrip();
@@ -3122,8 +3144,16 @@ function gbtEdgeWin(b,initialUrl){
       '<button id="edgReload" title="刷新">⟳</button><button id="edgHome" title="主页">⌂</button>'+
       '<input id="edgUrl" placeholder="输入网址，真实 Chromium 打开（不受 X-Frame-Options 限制）">'+
       '<button id="edgGo" class="gp" title="转到">→</button><button id="edgApp" title="把当前网页装成系统应用">⬇</button>'+
-      '<button id="edgDl" title="下载网页到本机文件">📥</button><button id="edgMode" title="切换串流方式">⇄</button>'+
+      '<button id="edgDl" title="下载网页到本机文件">📥</button><button id="edgCn" title="国内视频站（YouTube 不可直连时用这里）">📺</button><button id="edgMode" title="切换串流方式">⇄</button>'+
       '<button id="edgRetry" title="重新连接服务端串流">⟳</button>'+
+    '</div>'+
+    '<div class="edg-cnmenu" id="edgCnMenu">'+
+      '<b>国内视频站（可直接播放）</b>'+
+      '<button data-cn="https://m.bilibili.com/">📺 哔哩哔哩（手机版）</button>'+
+      '<button data-cn="https://v.qq.com/">🎬 腾讯视频</button>'+
+      '<button data-cn="https://www.ixigua.com/">🍉 西瓜视频</button>'+
+      '<button data-cn="https://www.douyin.com/">🎵 抖音</button>'+
+      '<button data-cn="https://cn.bing.com/videos">🔎 必应视频</button>'+
     '</div>'+
     '<div class="edg-view" id="edgView"></div>'+
     '<div class="edg-foot" id="edgFoot">正在连接服务端真实 Chromium…</div></div>';
@@ -3140,7 +3170,13 @@ function gbtEdgeWin(b,initialUrl){
   $('edgBack').onclick=()=>edgeApi('back',{targetId:EDGE.tab}).then(edgeSync);
   $('edgFwd').onclick=()=>edgeApi('forward',{targetId:EDGE.tab}).then(edgeSync);
   $('edgReload').onclick=()=>edgeApi('reload',{targetId:EDGE.tab}).then(edgeSync);
-  $('edgHome').onclick=()=>{ $('edgUrl').value='https://cn.bing.com'; go(); };
+  $('edgHome').onclick=()=>{ $('edgUrl').value='https://cn.bing.com/'; go(); };
+  if($('edgCn')) $('edgCn').onclick=()=>{ const m=$('edgCnMenu'); if(m) m.classList.toggle('open'); };
+  if($('edgCnMenu')) $('edgCnMenu').querySelectorAll('[data-cn]').forEach(x=>x.onclick=()=>{
+    $('edgCnMenu').classList.remove('open');
+    edgeApi('nav',{url:x.dataset.cn,targetId:EDGE.tab}).then(j=>{ EDGE.tab=j.targetId;
+      if($('edgUrl')) $('edgUrl').value=j.url; if(j.warn) toast(j.warn); return edgeSync(); }).catch(e=>toast(e.message));
+  });
   $('edgMode').onclick=()=>{ if(EDGE.mode==='vnc'){ edgeFrameMode(); toast('已切换到 CDP 截图流'); } else { edgeVncMode(); toast('已切换到 noVNC 串流'); } };
   $('edgApp').onclick=()=>{ const u=$('edgUrl').value.trim()||'https://cn.bing.com';
     $('edgFoot').textContent='正在把 '+u+' 装成系统应用…';
@@ -3162,11 +3198,6 @@ function gbtEdgeWin(b,initialUrl){
         ' / x11vnc '+(j.stack.x11vnc?'✓':'✗')+' / websockify '+(j.stack.websockify?'✓':'✗');
       EDGE.ready=true;
       if(initialUrl) return edgeApi('nav',{url:initialUrl,targetId:EDGE.tab});
-      /* 当前标签停在空白页或被出口阻断的 Google/YouTube（502）时，自动换到可达的必应，避免用户只看到错误页 */
-      const act=(j.tabs||[]).find(t=>t.active)||(j.tabs||[])[0];
-      if(act&&(!act.url||act.url==='about:blank'||/(^|\.)(google\.|youtube\.)/i.test((()=>{try{return new URL(act.url).hostname}catch(_){return ''}})()))){
-        return edgeApi('nav',{url:'https://cn.bing.com/',targetId:act.id});
-      }
     }).then(j=>{ if(j&&j.url&&$('edgUrl')) $('edgUrl').value=j.url; return edgeSync(); })
       .catch(e=>{ if(foot) foot.textContent='串流栈启动失败：'+e.message+'（点 ⟳ 重新连接）'; });
   };
@@ -3188,11 +3219,62 @@ function gbtEdgeWin(b,initialUrl){
     }catch(_){}
   },8000);
 }
+/* 真实应用模式：隐藏浏览器标签栏/地址栏，只跑一个真实站点（YouTube / 哔哩哔哩） */
+function gbtAppWin(b,app){
+  b.style.padding='0';
+  b.innerHTML='<div class="edg-shell edg-appmode">'+
+    '<div class="edg-appbar" style="border-color:'+app.color+'">'+
+      '<b>'+app.icon+' '+app.name+'</b><span class="edg-apptip">真实 Chromium · 应用模式</span>'+
+      '<span class="edg-appacts">'+
+        '<button id="edgBack" title="后退">‹</button>'+
+        '<button id="edgReload" title="刷新">⟳</button>'+
+        '<button id="edgHome" title="回到首页">⌂</button>'+
+      '</span>'+
+    '</div>'+
+    '<div class="edg-view" id="edgView"></div>'+
+    '<div class="edg-foot" id="edgFoot">正在启动 '+app.name+'…</div></div>';
+  const foot=()=>$('edgFoot');
+  const home=()=>edgeApi('nav',{url:app.home,targetId:EDGE.tab,mobile:!!app.mobile});
+  const sync=()=>edgeApi('tabs').then(j=>{ EDGE.tabs=j.tabs||[];
+    const cur=(EDGE.tabs.find(x=>x.id===EDGE.tab)||EDGE.tabs.find(x=>x.active)||{});
+    if(cur.id) EDGE.tab=cur.id;
+    if(foot()) foot().textContent=app.name+' · '+(cur.title||app.home).slice(0,58)+(app.mobile?' · 移动版应用':'')+' · 真实 Chromium';
+    return j;
+  }).catch(e=>{ if(foot()) foot().textContent='✗ '+e.message; });
+  if($('edgBack')) $('edgBack').onclick=()=>edgeApi('back',{targetId:EDGE.tab}).then(sync).catch(e=>toast(e.message));
+  if($('edgReload')) $('edgReload').onclick=()=>edgeApi('reload',{targetId:EDGE.tab}).then(sync).catch(e=>toast(e.message));
+  if($('edgHome')) $('edgHome').onclick=()=>home().then(sync).catch(e=>toast(e.message));
+  edgeApi('start').then(()=>edgeApi('state')).then(j=>{
+    if(foot()) foot().textContent='正在打开 '+app.name+'…';
+    const ex=(j.tabs||[]).find(t=>(t.url||'').indexOf(app.home)===0);
+    if(ex){ EDGE.tab=ex.id; return edgeApi('activate',{targetId:ex.id}).then(()=>edgeApi('nav',{url:app.home,targetId:ex.id,mobile:!!app.mobile})); }
+    return edgeApi('new',{url:'about:blank'}).then(n=>{ EDGE.tab=n.targetId;
+      return edgeApi('nav',{url:app.home,targetId:n.targetId,mobile:!!app.mobile}); });
+  }).then(j=>{ if(j&&j.targetId) EDGE.tab=j.targetId;
+    if($('edgView')&&!$('edgFrame')) edgeVncMode();
+    if(foot()) foot().textContent=app.name+' 已启动，真实 Chromium 正在渲染…';
+    /* 应用模式：全屏，隐藏 Chromium 原生标签栏和地址栏，只看到应用本身 */
+    return edgeApi('window',{state:'fullscreen',targetId:EDGE.tab}).catch(()=>{}).then(sync);
+  }).catch(e=>{ if(foot()) foot().textContent='启动失败：'+e.message; });
+  clearInterval(EDGE.timer); EDGE.timer=setInterval(()=>{ if($('edgFoot')&&$('edgView')) sync(); },5000);
+}
+function gbtOpenEdgeApp(kind){
+  const app=EDGE_APPS[kind]; if(!app) return;
+  const ov=$('edgeOverlay'); if(!ov) return;
+  closeOv('browserOverlay'); closeOv('moreOverlay'); openOv('edgeOverlay'); EDGE.retried=false;
+  const t=$('edgeTitle'); if(t) t.textContent=app.icon+' '+app.name+' · 真实应用（Chromium 内运行）';
+  const p=document.querySelector('.edge-panel'); if(p) p.classList.add('app');
+  const c=$('edgeClose'); if(c) c.onclick=()=>closeOv('edgeOverlay');
+  gbtAppWin($('edgeHost'),app);
+}
 /* 侧栏「浏览器」栏目：直接以 noVNC + CDP 方式运行真 Edge */
 function gbtOpenEdgeOverlay(url){
   const ov=$('edgeOverlay'); if(!ov) return;
   closeOv('browserOverlay'); openOv('edgeOverlay'); EDGE.retried=false;
+  const t=$('edgeTitle'); if(t) t.textContent='🌐 Microsoft Edge · 真浏览器';
+  const p=document.querySelector('.edge-panel'); if(p) p.classList.remove('app');
   const c=$('edgeClose'); if(c) c.onclick=()=>closeOv('edgeOverlay');
+  edgeApi('window',{state:'normal'}).catch(()=>{});
   gbtEdgeWin($('edgeHost'),url||'');
 }
 /* 系统内「浏览器」入口直接就是 Edge 真浏览器，不再用 iframe 直连第三方站点 */
