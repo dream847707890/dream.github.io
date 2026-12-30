@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>GPT All · 全版本免费工作台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=20261230c">
+<link rel="stylesheet" href="style.css?v=20261230f">
 </head>
 <body>
 <div class="app">
@@ -24,6 +24,7 @@
       <button id="fastEdge" title="Edge 真浏览器">🌐<span>Edge</span></button>
       <button id="fastYt" title="YouTube 真实应用">▶<span>YouTube</span></button>
       <button id="fastBili" title="哔哩哔哩真实应用">📺<span>哔哩哔哩</span></button>
+      <button id="fastVMReal" title="真实 x86 虚拟机（网页里直接开机）">🖥<span>真虚拟机</span></button>
     </div>
     <button class="new-chat" id="newChatBtn"><span>＋</span> 新建对话</button>
     <div class="search-wrap"><input id="searchInput" placeholder="搜索所有对话…" autocomplete="off"><kbd>⌘K</kbd></div>
@@ -36,6 +37,7 @@
       <button class="side-link" id="openBiliBtn"><span>📺</span> 哔哩哔哩</button>
       <button class="side-link" id="openMailBtn"><span>✉</span> AI 邮箱</button>
       <button class="side-link" id="openVM"><span>▣</span> GPT ALL OS <small>1 台</small></button>
+      <button class="side-link" id="openVMReal"><span>🖥</span> 真实 x86 虚拟机 <small>可直接开机</small></button>
       <button class="side-link" id="openDownload"><span>⇩</span> 网页版 / 桌面版下载 <small>打包签名</small></button>
       <button class="side-link" id="openMore"><span>⊞</span> 更多 <small id="moreCount"></small></button>
       <button class="side-link" id="openExt"><span>⌁</span> 扩展</button>
@@ -395,6 +397,60 @@
   </div>
 </div>
 
+<!-- 真实 x86 虚拟机：v86 WebAssembly 引擎 + 自托管系统镜像，纯浏览器内开机 -->
+<div class="overlay vmr-overlay" id="vmrOverlay">
+  <div class="vmr-shell">
+    <div class="vmr-top">
+      <div class="vmr-top-l"><b>🖥 真实 x86 虚拟机</b><span class="vmr-chip" id="vmrChip">○ 未开机</span></div>
+      <div class="vmr-top-m" id="vmrTopStat">v86 · WebAssembly JIT · 镜像本地自托管</div>
+      <button class="icon-btn" id="vmrClose" title="关闭面板（虚拟机保持运行）">×</button>
+    </div>
+    <div class="vmr-body">
+      <aside class="vmr-left">
+        <div class="vmr-lt">系统镜像库 <small id="vmrImgCount"></small></div>
+        <div class="vmr-imglist" id="vmrImgList"></div>
+        <div class="vmr-lt">自定义镜像</div>
+        <div class="vmr-custom">
+          <input id="vmrCName" placeholder="镜像名称" spellcheck="false">
+          <select id="vmrCType"><option value="fda">软盘 A（.img）</option><option value="cdrom">光盘（.iso）</option><option value="bzimage">Linux 内核（.bin）</option><option value="hda">硬盘（.img）</option></select>
+          <div class="vmr-crow"><label class="btn" for="vmrCFile">＋ 导入本地镜像</label><button class="btn" id="vmrCUrl">从网址添加</button></div>
+          <input id="vmrCFile" type="file" accept=".img,.iso,.bin,.raw,.vfd" hidden>
+          <div class="vmr-hint">导入后会出现在镜像库，可直接开机或运行中换盘。</div>
+        </div>
+      </aside>
+      <section class="vmr-center">
+        <div class="vmr-toolbar" id="vmrToolbar">
+          <button data-va="boot" class="primary" title="开机">⏻ 开机</button>
+          <button data-va="poweroff" title="关机">■ 关机</button>
+          <button data-va="restart" title="重启">↻ 重启</button>
+          <button data-va="pause" title="暂停 / 继续">⏸</button>
+          <span class="vmr-tsep"></span>
+          <button data-va="snap" title="保存快照">◫ 快照</button>
+          <button data-va="shot" title="保存屏幕截图">◉ 截图</button>
+          <button data-va="zoomout" title="缩小画面">－</button>
+          <button data-va="zoomin" title="放大画面">＋</button>
+          <button data-va="full" title="全屏">⛶</button>
+          <button data-va="lock" title="锁定鼠标">⌖</button>
+          <span class="vmr-tsep"></span>
+          <input id="vmrSend" placeholder="往虚拟机里输入文字…" spellcheck="false">
+          <button data-va="send" title="发送文字">↵</button>
+        </div>
+        <div class="vmr-screenwrap" id="vmrScreenWrap">
+          <div id="vmrScreen"><div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas></div>
+          <div class="vmr-boot" id="vmrBoot"><div class="vmr-boot-i">🖥</div><div id="vmrBootTxt">选一个系统镜像，点「开机」</div><div class="vmr-bar"><i id="vmrBar"></i></div><div class="vmr-boot-sub" id="vmrBootSub">x86 CPU · SeaBIOS · 32 位 · 全部在本机浏览器里运行</div></div>
+        </div>
+        <div class="vmr-foot" id="vmrFoot">状态：未开机</div>
+      </section>
+      <aside class="vmr-right">
+        <div class="vmr-tabs" id="vmrTabs">
+          <button data-vt="ctrl" class="on">控制</button><button data-vt="snap">快照</button><button data-vt="file">文件</button><button data-vt="cmd">命令</button><button data-vt="mon">监控</button><button data-vt="help">帮助</button>
+        </div>
+        <div class="vmr-panel" id="vmrPanel"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
 <!-- AI 浏览器：一个标签页里跑一个带多标签的浏览器外壳 -->
 <div class="overlay browser-overlay" id="browserOverlay">
   <div class="browser-shell">
@@ -489,15 +545,16 @@
 <div class="toast" id="devToast"></div>
 
 <script defer src="vendor/ocr/tesseract.min.js"></script>
-<script defer src="app.js?v=20261230c"></script>
-<script defer src="device.js?v=20261230c"></script>
-<script defer src="browser.js?v=20261230c"></script>
-<script defer src="mail.js?v=20261230c"></script>
-<script defer src="mine.js?v=20261230c"></script>
-<script defer src="attach.js?v=20261230c"></script>
-<script defer src="modes.js?v=20261230c"></script>
-<script defer src="video2.js?v=20261230c"></script>
-<script defer src="extcenter.js?v=20261230c"></script>
-<script defer src="sync.js?v=20261230c"></script>
+<script defer src="app.js?v=20261230f"></script>
+<script defer src="device.js?v=20261230f"></script>
+<script defer src="browser.js?v=20261230f"></script>
+<script defer src="mail.js?v=20261230f"></script>
+<script defer src="mine.js?v=20261230f"></script>
+<script defer src="attach.js?v=20261230f"></script>
+<script defer src="modes.js?v=20261230f"></script>
+<script defer src="video2.js?v=20261230f"></script>
+<script defer src="extcenter.js?v=20261230f"></script>
+<script defer src="sync.js?v=20261230f"></script>
+<script defer src="vmreal.js?v=20261230f"></script>
 </body>
 </html>

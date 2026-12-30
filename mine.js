@@ -77,30 +77,50 @@ function applySettings(){
   }; }
   try{ window.onMineSettings&&window.onMineSettings(USET); }catch(_){ }
 }
+/* 侧栏按钮文案：按 id 精确绑定，不依赖 DOM 顺序（新增入口不会再串位） */
+const SIDE_IDS=['openMineBtn','openBrowserBtn','openYtBtn','openBiliBtn','openMailBtn','openVM','openVMReal','openDownload','openMore','openExt','openSettings'];
+const SIDE_ZH={openMineBtn:'我的',openBrowserBtn:'Edge 真浏览器',openYtBtn:'YouTube',openBiliBtn:'哔哩哔哩',
+  openMailBtn:'AI 邮箱',openVM:'GPT ALL OS',openVMReal:'真实 x86 虚拟机',openDownload:'网页版 / 桌面版下载',
+  openMore:'更多',openExt:'扩展',openSettings:'接入设置'};
+const SIDE_LANG={
+  en:{openMineBtn:'Mine',openBrowserBtn:'Edge browser',openYtBtn:'YouTube',openBiliBtn:'Bilibili',
+    openMailBtn:'AI Mail',openVM:'GPT ALL OS',openVMReal:'Real x86 VM',openDownload:'Web / desktop download',
+    openMore:'More',openExt:'Extensions',openSettings:'Access settings'},
+  ja:{openMineBtn:'マイページ',openBrowserBtn:'Edge ブラウザ',openYtBtn:'YouTube',openBiliBtn:'ビリビリ',
+    openMailBtn:'AI メール',openVM:'GPT ALL OS',openVMReal:'x86 仮想マシン',openDownload:'Web / デスクトップ版',
+    openMore:'もっと',openExt:'拡張',openSettings:'接続設定'}
+};
+function uSetSideLabel(id,txt){
+  const b=$(id); if(!b) return;
+  const sp=b.querySelector('span'), sm=b.querySelector('small');
+  b.innerHTML=(sp?sp.outerHTML:'')+' '+txt+(sm?' '+sm.outerHTML:'');
+}
+function uSetSideLang(l){
+  const map=l==='zh'?SIDE_ZH:(SIDE_LANG[l]||{});
+  SIDE_IDS.forEach(id=>uSetSideLabel(id,map[id]||SIDE_ZH[id]));
+}
 function applyLang(l){
   if(l==='zh'){ /* 中文为默认，刷新恢复由下方 restore 完成 */ uRestoreZh(); return; }
   const d=LANG[l]; if(!d) return;
   const set=(id,txt,attr)=>{ const e=$(id); if(e){ if(attr) e.setAttribute(attr,txt); else e.textContent=txt; } };
-  set('newChatBtn',(LANG.en?'＋ ':'')+d.newChat);
+  const nc=$('newChatBtn'); if(nc) nc.innerHTML='<span>＋</span> '+d.newChat;
   set('searchInput',d.search,'placeholder');
   set('input',d.input,'placeholder');
   set('welcomeDesc',d.welcomeDesc);
   const w=document.querySelector('#welcome h1'); if(w) w.textContent=d.welcome;
-  const btns=document.querySelectorAll('.side-link');
-  const names=[d.mine,d.browser,d.mail,d.more,d.ext,d.settings];
-  btns.forEach((b,i)=>{ if(names[i]){ const sp=b.querySelector('span'), sm=b.querySelector('small'); if(sp) b.innerHTML=sp.outerHTML+' '+names[i]+(sm?sm.outerHTML:''); } });
+  uSetSideLang(l);
   const eb=$('effortBtn'); if(eb) eb.innerHTML='⚡ <span id="effortLabel">'+USET.effort+'</span>';
   const cb=$('compareBtn'); if(cb) cb.textContent='⇄ '+d.compare;
   const th=document.querySelector('.side-task-head'); if(th) th.textContent=d.tasks;
 }
 function uRestoreZh(){
   const set=(id,txt,attr)=>{ const e=$(id); if(e){ if(attr) e.setAttribute(attr,txt); else e.textContent=txt; } };
-  set('newChatBtn','＋ 新建对话'); set('searchInput','搜索所有对话…','placeholder');
+  const nc=$('newChatBtn'); if(nc) nc.innerHTML='<span>＋</span> 新建对话';
+  set('searchInput','搜索所有对话…','placeholder');
   set('input','给 GPT All 发消息…  / 唤出提示词库','placeholder');
   set('welcomeDesc','全版本热门模型，一个地方。');
   const w=document.querySelector('#welcome h1'); if(w) w.textContent='所有版本，一个地方';
-  const names=['我的','AI 浏览器','AI 邮箱','更多','扩展','接入设置'];
-  document.querySelectorAll('.side-link').forEach((b,i)=>{ if(names[i]){ const sp=b.querySelector('span'), sm=b.querySelector('small'); if(sp) b.innerHTML=sp.outerHTML+' '+names[i]+(sm?sm.outerHTML:''); } });
+  uSetSideLang('zh');
   const th=document.querySelector('.side-task-head'); if(th) th.textContent='任务专栏';
 }
 
