@@ -732,6 +732,9 @@ $('openMore').onclick=()=>openMore('network');
 $('openBrowserBtn').onclick=()=>gbtOpenEdgeOverlay();
 if($('openYtBtn')) $('openYtBtn').onclick=()=>gbtOpenEdgeApp('youtube');
 if($('openBiliBtn')) $('openBiliBtn').onclick=()=>gbtOpenEdgeApp('bili');
+if($('fastEdge')) $('fastEdge').onclick=()=>gbtOpenEdgeOverlay();
+if($('fastYt')) $('fastYt').onclick=()=>gbtOpenEdgeApp('youtube');
+if($('fastBili')) $('fastBili').onclick=()=>gbtOpenEdgeApp('bili');
 $('openMailBtn').onclick=()=>window.MailAPI&&window.MailAPI.open();
 $('closeMore').onclick=()=>closeOv('moreOverlay');
 renderDeviceStrip();
@@ -1404,14 +1407,32 @@ function gbtAllApps(){
 }
 /* ---------- 包格式：安卓风格 .gbapk / .gbrom / .gbui ---------- */
 function gbtPkgDoc(a){
-  const css='html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}\n'+(a.css||'');
+  const css='html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"PingFang SC",sans-serif;-webkit-tap-highlight-color:transparent;touch-action:manipulation}\n'+(a.css||'');
   const html=(a.html||'<div style="padding:24px;color:#64748b">这个安装包没有界面内容</div>');
-  const js=a.js||'';
-  const bridge="window.GBTSYS={notify:function(t,b){parent.postMessage({gbt:'sys',act:'notify',title:t,body:b},'*')},"+
-    "open:function(id){parent.postMessage({gbt:'sys',act:'open',id:id},'*')},"+
-    "clip:function(t){parent.postMessage({gbt:'sys',act:'clip',text:t},'*')},"+
-    "info:function(){parent.postMessage({gbt:'sys',act:'info'},'*')}};";
-  return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body>'+html+'<script>'+bridge+'try{'+js+'}catch(e){document.body.insertAdjacentHTML("beforeend","<pre style=\\"color:red\\">"+e.message+"</pre>")}<\/script></body></html>';
+  /* JS 里若出现 </script 会截断整段脚本，后半段就会以「代码」形式裸露在页面上 */
+  const js=String(a.js||'').replace(/<\/script/gi,'<\\/script');
+  const bridge=[
+   "window.GBTSYS={",
+   "notify:function(t,b){parent.postMessage({gbt:'sys',act:'notify',title:t,body:b},'*')},",
+   "open:function(id){parent.postMessage({gbt:'sys',act:'open',id:id},'*')},",
+   "clip:function(t){parent.postMessage({gbt:'sys',act:'clip',text:t},'*')},",
+   "info:function(){parent.postMessage({gbt:'sys',act:'info'},'*')},",
+   "vibrate:function(ms){parent.postMessage({gbt:'sys',act:'vibrate',ms:ms||30},'*')},",
+   "save:function(k,v){try{localStorage.setItem('gbg_'+k,JSON.stringify(v))}catch(e){}},",
+   "load:function(k,d){try{var v=localStorage.getItem('gbg_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},",
+   "back:function(){parent.postMessage({gbt:'sys',act:'back'},'*')}};",
+   /* 虚拟手柄 / 键盘：宿主把按键送进来，派发成真实 KeyboardEvent，游戏无需改代码即可响应 */
+   "window.addEventListener('message',function(e){var d=e.data||{};if(d.gbt!=='pad')return;",
+   "var k=d.code||d.key,ev=new KeyboardEvent(d.down===false?'keyup':'keydown',{key:k,code:d.code||'',bubbles:true,cancelable:true});",
+   "document.dispatchEvent(ev);window.dispatchEvent(ev);});",
+   "window.addEventListener('error',function(e){parent.postMessage({gbt:'sys',act:'apperr',msg:e.message},'*')});"
+  ].join('');
+  const guard="function __gbErr(m){var d=document.createElement('div');d.setAttribute('data-gberr','1');"+
+   "d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff1f2;color:#be123c;"+
+   "border:1px solid #fda4af;border-radius:10px;padding:8px 10px;font:12px/1.5 system-ui;box-shadow:0 6px 18px #0002';"+
+   "d.textContent='应用运行提示：'+m;document.body.appendChild(d);setTimeout(function(){d.remove()},6000)}";
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>'+css+'</style></head><body>'+html+
+    '<script>'+bridge+guard+'try{'+js+'}catch(e){__gbErr(e.message)}<\/script></body></html>';
 }
 function gbtPkgName(a){ return (a.name||a.package||'应用').replace(/[^\w\u4e00-\u9fa5.-]/g,'_'); }
 function gbtDownload(name,text,mime){
@@ -2362,7 +2383,12 @@ const SYS_APPS={
   clip:{name:'剪贴板',icon:'📋'}, recycle:{name:'回收站',icon:'🗑'},
   search:{name:'搜索',icon:'🔍'}, arrange:{name:'窗口排列',icon:'▦'},
   lock:{name:'锁屏',icon:'🔒'}, official:{name:'官方正版系统',icon:'Ⓥ'},
-  network:{name:'网络连接',icon:'📶'}, bluetooth:{name:'蓝牙',icon:'🅱'}
+  network:{name:'网络连接',icon:'📶'}, bluetooth:{name:'蓝牙',icon:'🅱'},
+  perf:{name:'性能监视器',icon:'📈'}, storage:{name:'存储管理',icon:'💽'},
+  eventlog:{name:'事件日志',icon:'📜'}, power:{name:'电源与电池',icon:'🔋'},
+  devices:{name:'设备管理器',icon:'🖥'}, backup:{name:'备份与还原',icon:'💾'},
+  region:{name:'区域与语言',icon:'🌏'}, shortcuts:{name:'快捷键',icon:'⌨'},
+  services:{name:'系统服务',icon:'🛠'}, vmtools:{name:'虚拟机工具箱',icon:'🧰'}
 };
 Object.keys(SYS_APPS).forEach(id=>{ GBT_SYS[id]=SYS_APPS[id]; });
 if(!Array.isArray(SYS.notes)) SYS.notes=[];
@@ -3057,7 +3083,153 @@ const SYS_WIN={
   }
   $('ofFlash').onclick=()=>openWin('flash');
   $('ofInfo').onclick=()=>openWin('sysinfo');
- }
+ },
+ /* ---------- 虚拟机新增系统功能：真实可运行的内核工具 ---------- */
+ perf(b){
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>📈 性能监视器</b>'+
+   '<div class="sm-stats"><div><b id="pfF">—</b><span>画面帧率</span></div><div><b id="pfM">—</b><span>JS 堆 MB</span></div>'+
+   '<div><b id="pfW">0</b><span>窗口</span></div><div><b id="pfU">—</b><span>运行时长</span></div></div>'+
+   '<canvas id="pfC" style="width:100%;height:90px;background:#0f172a;border-radius:9px"></canvas>'+
+   '<div class="gbt-hint">帧率来自 requestAnimationFrame，内存来自浏览器真实 performance API，窗口数来自桌面内核。</div></div></div>';
+  const cv=$('pfC'),x=cv&&cv.getContext('2d'); if(cv){cv.width=560;cv.height=90;}
+  let f=0,last=performance.now(),t0=Date.now(),h=[],iv=null;
+  const draw=()=>{ const fps=Math.round(f*1000/(performance.now()-last)); f=0;last=performance.now();h.push(fps);if(h.length>60)h.shift();
+   const m=performance.memory?(performance.memory.usedJSHeapSize/1048576).toFixed(1):'—';
+   if($('pfF'))$('pfF').textContent=fps; if($('pfM'))$('pfM').textContent=m;
+   if($('pfW'))$('pfW').textContent=Object.keys(DESK.wins||{}).length;
+   const s=Math.floor((Date.now()-t0)/1000); if($('pfU'))$('pfU').textContent=Math.floor(s/60)+'分'+(s%60)+'秒';
+   if(x){x.clearRect(0,0,560,90);x.strokeStyle='#34d399';x.lineWidth=2;x.beginPath();h.forEach((v,i)=>{const px=i*560/60,py=90-Math.min(60,v)/60*85;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();}
+   if(!document.getElementById('pfC')){clearInterval(iv);return;} };
+  const loop=()=>{f++;requestAnimationFrame(loop)}; requestAnimationFrame(loop); iv=setInterval(draw,1000); draw();
+ },
+ storage(b){
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>💽 存储管理</b><div id="stTop" class="sm-stats"></div>'+
+   '<div class="gbt-hint" id="stBar">正在读取浏览器存储配额…</div></div>'+
+   '<div class="gbt-sec"><b>本机存储条目</b><div class="tm-list" id="stList"></div>'+
+   '<div class="gbt-row"><button id="stBak" class="gp">💾 导出系统备份</button><button id="stRef">⟳ 刷新</button></div></div></div>';
+  const draw=async()=>{
+   let e={usage:0,quota:0}; try{ if(navigator.storage&&navigator.storage.estimate) e=await navigator.storage.estimate(); }catch(_){}
+   const u=e.usage||0,q=e.quota||0,pct=q?Math.min(100,u/q*100):0;
+   if($('stTop')) $('stTop').innerHTML='<div><b>'+(u/1048576).toFixed(1)+'</b><span>已用 MB</span></div>'+
+     '<div><b>'+(q/1048576/1024).toFixed(2)+'</b><span>配额 GB</span></div><div><b>'+localStorage.length+'</b><span>存储键</span></div>';
+   if($('stBar')) $('stBar').innerHTML='<div style="height:9px;background:#e2e8f0;border-radius:9px;overflow:hidden"><div style="height:100%;width:'+pct.toFixed(1)+'%;background:#0f766e"></div></div> 已用 '+pct.toFixed(2)+'% · 数据只存这台设备，不上传云端';
+   const rows=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); rows.push([k,(localStorage.getItem(k)||'').length]); }
+   rows.sort((a,c)=>c[1]-a[1]);
+   if($('stList')) $('stList').innerHTML=rows.slice(0,14).map(r=>'<div class="tm-row"><span>▦</span><b>'+gbtEsc(r[0].slice(0,26))+'</b><small>'+(r[1]/1024).toFixed(1)+' KB</small></div>').join('')||'<div class="gbt-empty">暂无本地数据</div>';
+  };
+  if($('stRef'))$('stRef').onclick=draw; if($('stBak'))$('stBak').onclick=()=>{ openWin('backup'); toast('已打开备份与还原'); }; draw();
+ },
+ eventlog(b){
+  const fmt=v=>typeof v==='string'?v:JSON.stringify(v);
+  const draw=()=>{
+   const rows=[].concat(
+    (SYS.notes||[]).slice().reverse().map(x=>['通知',x.title||'系统',x.body||'']),
+    (GBT.bootLog||[]).slice(-8).map(x=>['刷机/启动',fmt(x),'']),
+    (NET.log||[]).slice(-6).map(x=>['网络',fmt(x),'']),
+    (BT.log||[]).slice(-6).map(x=>['蓝牙',fmt(x),'']));
+   b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>📜 事件日志</b>'+
+    '<div class="gbt-row"><button id="elRef">⟳ 刷新</button><button id="elAdd">＋ 写一条日志</button><button id="elClr">清空通知</button></div>'+
+    '<div class="tm-list">'+rows.map(r=>'<div class="tm-row"><span>▪</span><b>'+gbtEsc(r[0])+'</b><small>'+gbtEsc(String(r[1]).slice(0,70))+'</small><small>'+gbtEsc(String(r[2]).slice(0,40))+'</small></div>').join('')+
+    (rows.length?'':'<div class="gbt-empty">暂无事件</div>')+'</div>'+
+    '<div class="gbt-hint">日志来自通知中心、开机/刷机记录、网络与蓝牙的真实操作记录。</div></div></div>';
+   if($('elRef'))$('elRef').onclick=draw;
+   if($('elAdd'))$('elAdd').onclick=()=>{ sysNotify('事件日志','手动记录 · '+new Date().toLocaleTimeString('zh-CN')); draw(); };
+   if($('elClr'))$('elClr').onclick=()=>{ SYS.notes=[]; sysTray(); draw(); };
+  }; draw();
+ },
+ power(b){
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🔋 电源与电池</b><div class="sm-stats" id="pwTop"><div><b>—</b><span>正在读取</span></div></div>'+
+   '<div class="gbt-row"><button id="pwLock">🔒 立即锁屏</button><button id="pwDesk">🖥 显示桌面</button><button id="pwWake">☀ 保持屏幕常亮</button></div>'+
+   '<div class="gbt-hint" id="pwHint">电池信息来自浏览器 Battery API；不支持的设备会显示为外接电源。</div></div></div>';
+  const set=(items)=>{ if($('pwTop'))$('pwTop').innerHTML=items.map(x=>'<div><b>'+gbtEsc(String(x[0]))+'</b><span>'+gbtEsc(x[1])+'</span></div>').join(''); };
+  const go=async()=>{ try{ if(!navigator.getBattery) throw 0; const a=await navigator.getBattery();
+    const up=(a)=>set([[Math.round(a.level*100)+'%','剩余电量'],[a.charging?'充电中':'未充电','充电状态'],[a.chargingTime===Infinity?'—':Math.round(a.chargingTime/60)+' 分','充满还需'],[a.dischargingTime===Infinity?'—':Math.round(a.dischargingTime/60)+' 分','可用时长']]);
+    up(a); ['levelchange','chargingchange'].forEach(e=>a.addEventListener(e,()=>up(a)));
+   }catch(_){ set([['外接电源','电池状态'],['可用','系统供电'],[new Date().toLocaleTimeString('zh-CN'),'当前时间']]); }
+  }; go();
+  if($('pwLock'))$('pwLock').onclick=()=>sysLock();
+  if($('pwDesk'))$('pwDesk').onclick=()=>{ document.querySelectorAll('.dwin').forEach(w=>w.classList.add('min')); Object.keys(DESK.wins||{}).forEach(id=>DESK.wins[id].min=true); saveDesk(); };
+  if($('pwWake'))$('pwWake').onclick=async()=>{ try{ await navigator.wakeLock.request('screen'); toast('✓ 已申请屏幕常亮'); }catch(e){ toast('此浏览器不支持屏幕常亮'); } };
+ },
+ devices(b){
+  const n=navigator,c=navigator.connection||{},s=screen;
+  const rows=[['CPU 逻辑核心',n.hardwareConcurrency||'—'],['设备内存',(n.deviceMemory||'—')+' GB'],['屏幕',s.width+'×'+s.height+' @'+(window.devicePixelRatio||1)+'x'],
+   ['色彩深度',s.colorDepth+' bit'],['触屏',('ontouchstart' in window)?'支持':'不支持'],['平台',n.platform||'—'],
+   ['浏览器语言',(n.languages||[]).join(', ')],['网络类型',c.effectiveType||c.type||'未知'],['下行速率',(c.downlink||'—')+' Mbps'],
+   ['Web 蓝牙',n.bluetooth?'可用':'不可用'],['Web USB',n.usb?'可用':'不可用'],['剪贴板',n.clipboard?'可用':'不可用']];
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🖥 设备管理器</b><div class="si-grid">'+
+   rows.map(r=>'<div><b>'+gbtEsc(String(r[1]).slice(0,40))+'</b><span>'+gbtEsc(r[0])+'</span></div>').join('')+'</div>'+
+   '<div class="gbt-row"><button id="dvBt">🅱 打开蓝牙</button><button id="dvNet">📶 打开网络</button><button id="dvInfo">ⓘ 系统信息</button></div>'+
+   '<div class="gbt-hint">以上为本机浏览器真实上报的硬件与能力信息，不是模拟数据。</div></div></div>';
+  if($('dvBt'))$('dvBt').onclick=()=>openWin('bluetooth'); if($('dvNet'))$('dvNet').onclick=()=>openWin('network'); if($('dvInfo'))$('dvInfo').onclick=()=>openWin('sysinfo');
+ },
+ backup(b){
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>💾 备份与还原</b>'+
+   '<div class="gbt-hint">把桌面配置、任务栏固定项、已装应用、图标位置与开机记录导出成一个 JSON 文件；还原时从本机文件读回，不经过云端。</div>'+
+   '<div class="gbt-row"><button id="bkOut" class="gp">⬇ 导出系统备份</button><button id="bkIn">⬆ 从文件还原</button><input type="file" id="bkFile" accept="application/json,.json" style="display:none"></div>'+
+   '<div class="o" id="bkOutText" style="font:12px ui-monospace,monospace;padding:8px;background:#fff;border-radius:8px">准备就绪</div></div></div>';
+  const pack=()=>({type:'gbtallos-backup',version:1,at:new Date().toISOString(),cfg:GBT.cfg,apps:GBT.apps,iconPos:SYS.iconPos,bootLog:GBT.bootLog||[],rom:GBT.rom||null});
+  if($('bkOut'))$('bkOut').onclick=()=>{ gbtDownload('GPT-ALL-OS-备份-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(pack(),null,2)); if($('bkOutText'))$('bkOutText').textContent='✓ 已导出 '+(GBT.apps||[]).length+' 个应用与桌面配置'; toast('备份已下载到本机'); };
+  if($('bkIn'))$('bkIn').onclick=()=>$('bkFile').click();
+  if($('bkFile'))$('bkFile').onchange=e=>{ const f=e.target.files&&e.target.files[0]; if(!f)return; const r=new FileReader();
+   r.onload=()=>{ try{ const d=JSON.parse(r.result); if(d.type!=='gbtallos-backup') throw new Error('不是 GPT ALL OS 备份文件');
+     GBT.cfg=Object.assign({},GBT.cfg,d.cfg||{}); if(Array.isArray(d.apps))GBT.apps=d.apps; if(d.iconPos)SYS.iconPos=d.iconPos;
+     if(d.bootLog)GBT.bootLog=d.bootLog; if(d.rom)GBT.rom=d.rom;
+     gbtSaveCfg(); gbtSaveApps(); sysIconSave(); gbtRegisterApps(); renderDeskIcons(); renderTaskbar(); gbtApplyUI();
+     if($('bkOutText'))$('bkOutText').textContent='✓ 还原成功 · '+new Date().toLocaleString('zh-CN'); toast('✓ 系统配置已还原');
+   }catch(err){ if($('bkOutText'))$('bkOutText').textContent='✗ '+err.message; toast('还原失败：'+err.message); } };
+   r.readAsText(f); };
+ },
+ region(b){
+  const o=Intl.DateTimeFormat().resolvedOptions(),d=new Date();
+  const rows=[['区域设置',o.locale||'—'],['时区',o.timeZone||'—'],['日历',o.calendar||'—'],['数字体系',o.numberingSystem||'—'],
+   ['本地时间',d.toLocaleTimeString('zh-CN')],['完整日期',d.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})],
+   ['货币格式',new Intl.NumberFormat(o.locale,{style:'currency',currency:'CNY'}).format(1234.5)],['UTC 偏移',-d.getTimezoneOffset()/60+' 小时']];
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🌏 区域与语言</b><div class="si-grid">'+
+   rows.map(r=>'<div><b>'+gbtEsc(String(r[1]).slice(0,36))+'</b><span>'+gbtEsc(r[0])+'</span></div>').join('')+'</div>'+
+   '<div class="gbt-hint">读取浏览器真实国际化设置；切换系统主题与字体请到控制面板。</div>'+
+   '<div class="gbt-row"><button id="rgCp">⚙ 控制面板</button><button id="rgRef">⟳ 刷新</button></div></div></div>';
+  if($('rgCp'))$('rgCp').onclick=()=>openWin('control'); if($('rgRef'))$('rgRef').onclick=()=>renderWinBody(b.closest('.dwin'),'region');
+ },
+ shortcuts(b){
+  const L=[['Ctrl+Esc','开始菜单','start'],['Ctrl+Shift+Esc','任务管理器','taskmgr'],['Alt+Tab','切换窗口','taskview'],
+   ['F11','最大化当前窗口','maxwin'],['Ctrl+K','全局搜索','search'],['Ctrl+Shift+N','通知中心','notify'],
+   ['Esc','关闭菜单 / 浮窗','esc'],['Win+L','锁屏','lock']];
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>⌨ 快捷键与手势</b><div class="tm-list">'+
+   L.map(x=>'<div class="tm-row"><span>⌨</span><b>'+gbtEsc(x[0])+'</b><small>'+gbtEsc(x[1])+'</small><button data-sk="'+x[2]+'">执行</button></div>').join('')+'</div>'+
+   '<div class="gbt-hint">桌面还支持：拖窗口到左/右边缘半屏贴靠、拖到顶部最大化、双击标题栏还原、图标拖动与网格吸附、任务栏滚轮横滑。</div></div></div>';
+  b.querySelectorAll('[data-sk]').forEach(x=>x.onclick=()=>{ const k=x.dataset.sk;
+   if(k==='start') sysStartMenu&&sysStartMenu(); else if(k==='taskmgr')openWin('taskmgr');
+   else if(k==='taskview')openWin('taskmgr'); else if(k==='maxwin'){ const id=SYS.lastFocus;if(id)sysMax($('dw_'+id),id); }
+   else if(k==='search')openWin('search'); else if(k==='notify')sysNotifyCenter();
+   else if(k==='lock')sysLock(); else if(k==='esc')sysEsc(); });
+ },
+ services(b){
+  const draw=()=>{
+   const L=[['系统网络',NET.conn!==false,'netToggle'],['蓝牙',!!BT.on,'btToggle'],['通知中心',SYS.notesEnabled!==false,'notifyT'],
+    ['图标网格吸附',GBT.cfg.iconGrid!==false,'gridT'],['深色窗口',!!GBT.cfg.dark,'darkT'],['系统状态栏',!!GBT.cfg.status,'statusT']];
+   b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🛠 系统服务</b><div class="tm-list">'+
+    L.map(x=>'<div class="tm-row"><span>'+(x[1]?'●':'○')+'</span><b>'+gbtEsc(x[0])+'</b><small>'+(x[1]?'运行中':'已停止')+'</small><button data-sv="'+x[2]+'">'+(x[1]?'停止':'启动')+'</button></div>').join('')+'</div>'+
+    '<div class="gbt-hint">服务开关会真实改变系统内核状态，并立即反映到界面与功能中心。</div></div></div>';
+   b.querySelectorAll('[data-sv]').forEach(x=>x.onclick=()=>{ const k=x.dataset.sv;
+    if(k==='netToggle')netToggle(NET.conn===false); else if(k==='btToggle')btToggle(!BT.on);
+    else if(k==='notifyT')SYS.notesEnabled=SYS.notesEnabled===false;
+    else if(k==='gridT'){GBT.cfg.iconGrid=GBT.cfg.iconGrid===false;gbtSaveCfg();}
+    else if(k==='darkT'){GBT.cfg.dark=!GBT.cfg.dark;gbtSaveCfg();gbtApplyUI();}
+    else if(k==='statusT'){GBT.cfg.status=!GBT.cfg.status;gbtSaveCfg();gbtApplyUI();}
+    draw(); });
+  }; draw();
+ },
+ vmtools(b){
+  const L=[['flash','⚡ 一键刷机 / 历史版本'],['store','🛒 应用商店 / 下载中心'],['files','📁 文件管理器'],
+   ['term','›_ 终端'],['appmgr','📦 应用管理'],['features','✨ 功能中心'],['control','⚙ 控制面板'],
+   ['official','Ⓥ 官方正版系统'],['network','📶 网络连接'],['browser','🌐 Edge 真浏览器']];
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🧰 虚拟机工具箱</b><div class="gb-feats">'+
+   L.map(x=>'<div class="gb-f" style="cursor:pointer" data-vt="'+x[0]+'"><span>'+gbtEsc(x[1])+'</span><small>点开即用</small></div>').join('')+'</div>'+
+   '<div class="gbt-hint">把这台 GPT ALL OS 常用的系统能力集中到一个入口；点击后会打开对应的真实系统窗口。</div></div></div>';
+  b.querySelectorAll('[data-vt]').forEach(x=>x.onclick=()=>openWin(x.dataset.vt));
+ },
+
 };
 const _sysPrevWinBody=renderWinBody;
 renderWinBody=function(el,id){
@@ -3220,7 +3392,7 @@ function gbtEdgeWin(b,initialUrl){
   },8000);
 }
 /* 真实应用模式：隐藏浏览器标签栏/地址栏，只跑一个真实站点（YouTube / 哔哩哔哩） */
-function gbtAppWin(b,app){
+function gbtEdgeAppWin(b,app){
   b.style.padding='0';
   b.innerHTML='<div class="edg-shell edg-appmode">'+
     '<div class="edg-appbar" style="border-color:'+app.color+'">'+
@@ -3229,6 +3401,7 @@ function gbtAppWin(b,app){
         '<button id="edgBack" title="后退">‹</button>'+
         '<button id="edgReload" title="刷新">⟳</button>'+
         '<button id="edgHome" title="回到首页">⌂</button>'+
+        '<button id="edgRetry" title="重新连接服务端串流">⟳ 重连</button>'+
       '</span>'+
     '</div>'+
     '<div class="edg-view" id="edgView"></div>'+
@@ -3244,6 +3417,23 @@ function gbtAppWin(b,app){
   if($('edgBack')) $('edgBack').onclick=()=>edgeApi('back',{targetId:EDGE.tab}).then(sync).catch(e=>toast(e.message));
   if($('edgReload')) $('edgReload').onclick=()=>edgeApi('reload',{targetId:EDGE.tab}).then(sync).catch(e=>toast(e.message));
   if($('edgHome')) $('edgHome').onclick=()=>home().then(sync).catch(e=>toast(e.message));
+  /* noVNC 断线自愈：应用模式与 Edge 一样，检测画面状态 → 拉起串流栈 → 重载画面，仍失败降级 CDP 截图流 */
+  const reconnect=(force)=>{
+    if(Date.now()<(EDGE.retryAt||0)&&!force) return;
+    EDGE.retryAt=Date.now()+6000;
+    edgeApi('start').then(()=>{ if($('edgView')) edgeVncMode(); if(foot()) foot().textContent='已重新连接服务端 Chromium'; })
+      .catch(e=>{ if(foot()) foot().textContent='重连失败：'+e.message; });
+  };
+  const checkConn=()=>{
+    const f=$('edgFrame'); if(!f||EDGE.mode!=='vnc') return;
+    try{ const d=f.contentDocument, st=d&&d.querySelector('#noVNC_status');
+      if(st&&/error|fail|未连接|disconnect/i.test(st.textContent||'')){
+        if(!EDGE.retried){ EDGE.retried=true; toast(app.name+' 串流断开，正在自动重连…'); reconnect(); }
+        else { edgeFrameMode(); toast('VNC 通道不可用，已切到 CDP 截图流（仍是真实 Chromium）'); }
+      }
+    }catch(_){}
+  };
+  if($('edgRetry')) $('edgRetry').onclick=()=>{ EDGE.retried=false; reconnect(true); toast('正在重新连接 '+app.name+'…'); };
   edgeApi('start').then(()=>edgeApi('state')).then(j=>{
     if(foot()) foot().textContent='正在打开 '+app.name+'…';
     const ex=(j.tabs||[]).find(t=>(t.url||'').indexOf(app.home)===0);
@@ -3256,7 +3446,8 @@ function gbtAppWin(b,app){
     /* 应用模式：全屏，隐藏 Chromium 原生标签栏和地址栏，只看到应用本身 */
     return edgeApi('window',{state:'fullscreen',targetId:EDGE.tab}).catch(()=>{}).then(sync);
   }).catch(e=>{ if(foot()) foot().textContent='启动失败：'+e.message; });
-  clearInterval(EDGE.timer); EDGE.timer=setInterval(()=>{ if($('edgFoot')&&$('edgView')) sync(); },5000);
+  setTimeout(checkConn,8000);
+  clearInterval(EDGE.timer); EDGE.timer=setInterval(()=>{ if($('edgFoot')&&$('edgView')){ sync(); checkConn(); } },5000);
 }
 function gbtOpenEdgeApp(kind){
   const app=EDGE_APPS[kind]; if(!app) return;
@@ -3265,7 +3456,7 @@ function gbtOpenEdgeApp(kind){
   const t=$('edgeTitle'); if(t) t.textContent=app.icon+' '+app.name+' · 真实应用（Chromium 内运行）';
   const p=document.querySelector('.edge-panel'); if(p) p.classList.add('app');
   const c=$('edgeClose'); if(c) c.onclick=()=>closeOv('edgeOverlay');
-  gbtAppWin($('edgeHost'),app);
+  gbtEdgeAppWin($('edgeHost'),app);
 }
 /* 侧栏「浏览器」栏目：直接以 noVNC + CDP 方式运行真 Edge */
 function gbtOpenEdgeOverlay(url){
@@ -3700,5 +3891,329 @@ renderWinBody=function(el,id){
   if(id==='store'){ const b=el.querySelector('.dw-body'); b.style.padding=''; return featStoreWin(b); }
   if(id==='web'){ const b=el.querySelector('.dw-body'); b.style.padding=''; return gbtEdgeWin(b); }
   return _featStorePrevWinBody(el,id);
+};
+if(typeof gbtApplyUI==='function'&&$('desk')) gbtApplyUI();
+
+/* ==========================================================
+   游戏运行时 GameRuntime · 让应用像手机一样「运行成游戏」
+   不是把 .js / .gbapk 显示成源码，而是渲染成可玩的画面：
+   · 手机外壳：状态栏、刘海、三键导航、横竖屏、沉浸全屏、虚拟手柄
+   · 应用内的 JS 真正执行，canvas 真正绘制，触摸 / 按键 / 震动 / 存档全通
+   · 内置 5 个真实可玩游戏；任意 .gbapk / .html / .js 都能切到手机形态
+   ========================================================== */
+const GB_GAMES=[
+ {id:'gb_snake',name:'贪吃蛇',icon:'🐍',orient:'portrait',desc:'经典贪吃蛇 · 方向键 / 滑动 / 手柄，最高分自动存档',
+  html:'<div class="gh"><b>🐍 贪吃蛇</b><span id="sc">0 分</span></div><canvas id="cv" width="320" height="420"></canvas><div class="gt">方向键 / WASD / 点画面转向 / 下方手柄</div>',
+  css:'body{background:#0b1220;color:#e2e8f0}.gh{display:flex;justify-content:space-between;padding:10px 12px;font-size:13px}canvas{display:block;width:100%;touch-action:none;background:#0b1220}.gt{text-align:center;font-size:11px;color:#64748b;padding:8px}',
+  js:`var v=document.getElementById('cv'),x=v.getContext('2d'),CW=320,CH=420,C=16,gw=CW/C,gh=CH/C;
+var sn,dir,food,sc,iv,best=GBTSYS.load('snake_best',0);
+function hud(){document.getElementById('sc').textContent=sc+' 分 · 最高 '+best;}
+function init(){sn=[[6,8]];dir=[1,0];food=[12,8];sc=0;hud();draw();}
+function draw(){x.fillStyle='#0b1220';x.fillRect(0,0,CW,CH);x.strokeStyle='#172033';
+ for(var i=0;i<gw;i++)for(var j=0;j<gh;j++)x.strokeRect(i*C,j*C,C,C);
+ x.fillStyle='#fb7185';x.fillRect(food[0]*C+2,food[1]*C+2,C-4,C-4);
+ sn.forEach(function(p,k){x.fillStyle=k?'#34d399':'#a7f3d0';x.fillRect(p[0]*C+1,p[1]*C+1,C-2,C-2)});}
+function step(){var h=[sn[0][0]+dir[0],sn[0][1]+dir[1]];
+ if(h[0]<0||h[1]<0||h[0]>=gw||h[1]>=gh||sn.some(function(p){return p[0]===h[0]&&p[1]===h[1]})){over();return;}
+ sn.unshift(h);
+ if(h[0]===food[0]&&h[1]===food[1]){sc++;if(sc>best){best=sc;GBTSYS.save('snake_best',best);}GBTSYS.vibrate(22);
+  food=[Math.floor(Math.random()*gw),Math.floor(Math.random()*gh)];hud();}else sn.pop();draw();}
+function over(){clearInterval(iv);iv=null;GBTSYS.vibrate(90);
+ x.fillStyle='rgba(2,6,23,.82)';x.fillRect(0,CH/2-42,CW,84);x.fillStyle='#fff';x.textAlign='center';
+ x.font='bold 20px system-ui';x.fillText('游戏结束 · '+sc+' 分',CW/2,CH/2);
+ x.font='12px system-ui';x.fillStyle='#94a3b8';x.fillText('点画面 / 按 A 键重开',CW/2,CH/2+26);}
+function start(){clearInterval(iv);init();iv=setInterval(step,135);}
+document.addEventListener('keydown',function(e){var k=e.key;
+ if(k==='ArrowRight'||k==='d')dir=[1,0];else if(k==='ArrowLeft'||k==='a')dir=[-1,0];
+ else if(k==='ArrowUp'||k==='w')dir=[0,-1];else if(k==='ArrowDown'||k==='s')dir=[0,1];
+ else if(k===' '||k==='b'){if(!iv)start();}});
+v.addEventListener('pointerdown',function(e){if(!iv){start();return;}
+ var r=v.getBoundingClientRect(),px=(e.clientX-r.left)*CW/r.width,py=(e.clientY-r.top)*CH/r.height,
+ hd=[sn[0][0]*C+C/2,sn[0][1]*C+C/2],dx=px-hd[0],dy=py-hd[1];
+ if(Math.abs(dx)>Math.abs(dy))dir=[dx>0?1:-1,0];else dir=[0,dy>0?1:-1];});
+start();`},
+ {id:'gb_2048',name:'2048 手机版',icon:'🔢',orient:'portrait',desc:'滑动合并方块 · 支持手势滑动与方向键，分数存档',
+  html:'<div class="gh"><b>🔢 2048</b><span id="sc">0 分</span></div><div id="g" class="grid"></div><div class="gt">滑动屏幕 / 方向键 / 手柄合并 · <button id="rs">重开</button></div>',
+  css:'body{background:#faf8ef;color:#776e65}.gh{display:flex;justify-content:space-between;padding:12px;font-size:14px;font-weight:700}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:8px;touch-action:none}.c{height:64px;display:grid;place-items:center;border-radius:8px;background:#eee4da;font-size:22px;font-weight:800}.n2{background:#eee4da}.n4{background:#ede0c8}.n8{background:#f2b179;color:#fff}.n16{background:#f59563;color:#fff}.n32{background:#f67c5f;color:#fff}.n64{background:#f65e3b;color:#fff}.n128{background:#edcf72;color:#fff}.n256{background:#edcc61;color:#fff}.n512{background:#edc850;color:#fff}.n1024{background:#edc53f;color:#fff;font-size:17px}.n2048{background:#edc22e;color:#fff;font-size:17px}.gt{text-align:center;font-size:11px;padding:10px;color:#9c9287}button{background:#8f7a66;color:#fff;border:0;border-radius:7px;padding:5px 12px}',
+  js:`var M,sc=0,best=GBTSYS.load('2048_best',0),box=document.getElementById('g');
+function rot(m){var n=[];for(var c=0;c<4;c++)n.push([m[3][c],m[2][c],m[1][c],m[0][c]]);return n;}
+function rotN(m,n){for(var i=0;i<n;i++)m=rot(m);return m;}
+function left(m){var o=[],moved=false;m.forEach(function(r){var a=r.filter(function(v){return v}),b=[];
+ for(var i=0;i<a.length;i++){if(a[i]===a[i+1]){b.push(a[i]*2);sc+=a[i]*2;i++;}else b.push(a[i]);}
+ while(b.length<4)b.push(0);o.push(b);if(b.join()!=r.join())moved=true;});return [o,moved];}
+function spawn(){var e=[];for(var i=0;i<16;i++)if(!M[Math.floor(i/4)][i%4])e.push(i);
+ if(!e.length)return;var p=e[Math.floor(Math.random()*e.length)];M[Math.floor(p/4)][p%4]=Math.random()<.9?2:4;}
+function draw(){box.innerHTML=M.map(function(r){return r.map(function(v){return '<div class="c n'+v+'">'+(v||'')+'</div>'}).join('')}).join('');
+ document.getElementById('sc').textContent=sc+' 分 · 最高 '+best;}
+var turns={ArrowLeft:0,ArrowUp:1,ArrowRight:2,ArrowDown:3};
+function move(k){if(!(k in turns))return;var n=turns[k],r=left(rotN(M,n));if(!r[1])return;
+ M=rotN(r[0],(4-n)%4);spawn();if(sc>best){best=sc;GBTSYS.save('2048_best',best);}GBTSYS.vibrate(12);draw();}
+function reset(){M=[[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];sc=0;spawn();spawn();draw();}
+document.addEventListener('keydown',function(e){move(e.key);});
+document.getElementById('rs').onclick=reset;
+var sx=0,sy=0;box.addEventListener('pointerdown',function(e){sx=e.clientX;sy=e.clientY;});
+box.addEventListener('pointerup',function(e){var dx=e.clientX-sx,dy=e.clientY-sy;
+ if(Math.abs(dx)+Math.abs(dy)<18)return;move(Math.abs(dx)>Math.abs(dy)?(dx>0?'ArrowRight':'ArrowLeft'):(dy>0?'ArrowDown':'ArrowUp'));});
+reset();`},
+ {id:'gb_break',name:'打砖块',icon:'🧱',orient:'portrait',desc:'拖动挡板 / 手柄左右移动，A 键发球，真实碰撞物理',
+  html:'<div class="gh"><b>🧱 打砖块</b><span id="sc">0 分</span></div><canvas id="cv" width="320" height="420"></canvas><div class="gt">拖动挡板或 ← → · 空格 / A 发球</div>',
+  css:'body{background:#0f172a;color:#e2e8f0}.gh{display:flex;justify-content:space-between;padding:10px 12px;font-size:13px}canvas{display:block;width:100%;touch-action:none}.gt{text-align:center;font-size:11px;color:#64748b;padding:8px}',
+  js:`var v=document.getElementById('cv'),x=v.getContext('2d'),W=320,H=420;
+var pad={x:125,w:70},ball={x:160,y:388,dx:2.6,dy:-3.4},br=[],sc=0,best=GBTSYS.load('break_best',0),ready=true,af=0;
+function init(){br=[];for(var r=0;r<5;r++)for(var c=0;c<7;c++)br.push({x:8+c*44,y:38+r*22,w:40,h:16,on:1,c:r});
+ ball={x:160,y:388,dx:2.6,dy:-3.4};pad={x:125,w:70};ready=true;sc=0;hud();}
+function hud(){document.getElementById('sc').textContent=sc+' 分 · 最高 '+best;}
+function loop(){x.fillStyle='#0f172a';x.fillRect(0,0,W,H);
+ var cols=['#f87171','#fb923c','#facc15','#34d399','#60a5fa'];
+ br.forEach(function(b){if(!b.on)return;x.fillStyle=cols[b.c];x.fillRect(b.x,b.y,b.w,b.h);});
+ x.fillStyle='#a7f3d0';x.fillRect(pad.x,H-24,pad.w,9);
+ x.fillStyle='#fff';x.beginPath();x.arc(ball.x,ball.y,6,0,7);x.fill();
+ if(!ready){ball.x+=ball.dx;ball.y+=ball.dy;
+  if(ball.x<6||ball.x>W-6)ball.dx*=-1;if(ball.y<6)ball.dy*=-1;
+  if(ball.y>H-30&&ball.y<H-18&&ball.x>pad.x&&ball.x<pad.x+pad.w){ball.dy=-Math.abs(ball.dy);ball.dx+=(ball.x-(pad.x+pad.w/2))/28;}
+  for(var i=0;i<br.length;i++){var b=br[i];if(!b.on)continue;
+   if(ball.x>b.x-5&&ball.x<b.x+b.w+5&&ball.y>b.y-5&&ball.y<b.y+b.h+5){b.on=0;ball.dy*=-1;sc++;GBTSYS.vibrate(12);
+    if(sc>best){best=sc;GBTSYS.save('break_best',best);}hud();break;}}
+  if(ball.y>H){ready=true;ball={x:pad.x+pad.w/2,y:H-36,dx:2.6,dy:-3.4};GBTSYS.vibrate(70);}}
+ if(!br.some(function(b){return b.on})){init();}
+ if(ready){x.fillStyle='#94a3b8';x.textAlign='center';x.font='13px system-ui';x.fillText('点画面 / 按 A 发球',W/2,H/2);}
+ af=requestAnimationFrame(loop);}
+function moveTo(px){pad.x=Math.max(0,Math.min(W-pad.w,px-pad.w/2));if(ready)ball.x=pad.x+pad.w/2;}
+document.addEventListener('keydown',function(e){if(e.key==='ArrowLeft'||e.key==='a')moveTo(pad.x-24);
+ else if(e.key==='ArrowRight'||e.key==='d')moveTo(pad.x+pad.w+24);
+ else if(e.key===' '||e.key==='b')ready=false;});
+v.addEventListener('pointermove',function(e){var r=v.getBoundingClientRect();moveTo((e.clientX-r.left)*W/r.width);});
+v.addEventListener('pointerdown',function(e){var r=v.getBoundingClientRect();moveTo((e.clientX-r.left)*W/r.width);ready=false;});
+init();loop();`},
+ {id:'gb_flap',name:'飞行方块',icon:'🕊',orient:'portrait',desc:'点击 / 空格拍翅膀穿过管道，像手机小游戏一样直接玩',
+  html:'<div class="gh"><b>🕊 飞行方块</b><span id="sc">0 分</span></div><canvas id="cv" width="320" height="420"></canvas><div class="gt">点击画面 / 空格 / A 键上升</div>',
+  css:'body{background:#0ea5e9;color:#fff}.gh{display:flex;justify-content:space-between;padding:10px 12px;font-size:13px;background:#0284c7}canvas{display:block;width:100%;touch-action:none}.gt{text-align:center;font-size:11px;padding:8px;background:#0284c7}',
+  js:`var v=document.getElementById('cv'),x=v.getContext('2d'),W=320,H=420,bird={y:190,vy:0},ps=[],t=0,sc=0,dead=false,best=GBTSYS.load('flap_best',0);
+function hud(){document.getElementById('sc').textContent=sc+' 分 · 最高 '+best;}
+function flap(){bird.vy=-5.2;GBTSYS.vibrate(8);if(dead){ps=[];t=0;sc=0;dead=false;bird={y:190,vy:0};hud();}}
+function loop(){x.fillStyle='#7dd3fc';x.fillRect(0,0,W,H);
+ x.fillStyle='#bae6fd';for(var i=0;i<5;i++)x.fillRect((i*70-t/3)%390-10,H-42,50,42);
+ if(!dead){t++;bird.vy+=0.24;bird.y+=bird.vy;
+  if(t%96===0)ps.push({x:W,g:70+Math.random()*160});
+  ps.forEach(function(p){p.x-=1.9;});
+  ps=ps.filter(function(p){return p.x>-60;});}
+ ps.forEach(function(p){x.fillStyle='#16a34a';
+  x.fillRect(p.x,0,44,p.g);x.fillRect(p.x,p.g+116,44,H-p.g-116);
+  x.fillStyle='#4ade80';x.fillRect(p.x,p.g-12,44,12);x.fillRect(p.x,p.g+116,44,12);
+  if(!dead&&p.x<62&&p.x+44>44&&(bird.y<p.g||bird.y>p.g+116))die();
+  if(!dead&&!p.done&&p.x+44<44){p.done=1;sc++;if(sc>best){best=sc;GBTSYS.save('flap_best',best);}hud();}});
+ if(!dead&&(bird.y<8||bird.y>H-52))die();
+ x.fillStyle=dead?'#f87171':'#facc15';x.fillRect(44,bird.y,22,20);
+ x.fillStyle='#0f172a';x.fillRect(58,bird.y+4,4,4);
+ if(dead){x.fillStyle='rgba(2,6,23,.72)';x.fillRect(0,H/2-40,W,80);x.fillStyle='#fff';x.textAlign='center';
+  x.font='bold 20px system-ui';x.fillText('撞到了 · '+sc+' 分',W/2,H/2);
+  x.font='12px system-ui';x.fillText('点画面重新开始',W/2,H/2+24);}
+ requestAnimationFrame(loop);}
+function die(){dead=true;GBTSYS.vibrate(80);}
+document.addEventListener('keydown',function(e){if(e.key===' '||e.key==='ArrowUp'||e.key==='w'||e.key==='b')flap();});
+v.addEventListener('pointerdown',flap);hud();loop();`},
+ {id:'gb_race',name:'极速赛车',icon:'🏎',orient:'portrait',desc:'三车道躲避车流，← → 变道、B 键加速，越跑越快',
+  html:'<div class="gh"><b>🏎 极速赛车</b><span id="sc">0 分</span></div><canvas id="cv" width="320" height="420"></canvas><div class="gt">← → / A D 变道 · B 加速</div>',
+  css:'body{background:#1e293b;color:#e2e8f0}.gh{display:flex;justify-content:space-between;padding:10px 12px;font-size:13px}canvas{display:block;width:100%;touch-action:none}.gt{text-align:center;font-size:11px;color:#64748b;padding:8px}',
+  js:`var v=document.getElementById('cv'),x=v.getContext('2d'),W=320,H=420,LANE=[64,160,256],car=1,obs=[],t=0,sc=0,sp=3,boost=0,dead=false,best=GBTSYS.load('race_best',0);
+function hud(){document.getElementById('sc').textContent=sc+' 分 · 最高 '+best;}
+function reset(){car=1;obs=[];t=0;sc=0;sp=3;dead=false;hud();}
+function loop(){x.fillStyle='#334155';x.fillRect(0,0,W,H);x.fillStyle='#475569';x.fillRect(28,0,264,H);
+ x.strokeStyle='#facc15';x.lineWidth=3;x.setLineDash([18,18]);x.lineDashOffset=-t*sp%36;
+ [124,220].forEach(function(l){x.beginPath();x.moveTo(l,0);x.lineTo(l,H);x.stroke();});x.setLineDash([]);
+ if(!dead){t++;if(t%46===0)obs.push({l:Math.floor(Math.random()*3),y:-60});
+  obs.forEach(function(o){o.y+=sp+(boost?2:0);});obs=obs.filter(function(o){return o.y<H+60;});}
+ obs.forEach(function(o){x.fillStyle='#f87171';x.fillRect(LANE[o.l]-20,o.y,40,54);
+  x.fillStyle='#fbbf24';x.fillRect(LANE[o.l]-14,o.y+8,28,14);
+  if(!dead&&o.l===car&&o.y>H-96&&o.y<H-28)die();});
+ x.fillStyle=dead?'#94a3b8':'#38bdf8';x.fillRect(LANE[car]-20,H-88,40,60);
+ x.fillStyle='#0f172a';x.fillRect(LANE[car]-14,H-78,28,16);
+ if(!dead&&t%12===0){sc++;if(sc>best){best=sc;GBTSYS.save('race_best',best);}hud();if(sc%40===0)sp+=.35;}
+ if(dead){x.fillStyle='rgba(2,6,23,.75)';x.fillRect(0,H/2-40,W,80);x.fillStyle='#fff';x.textAlign='center';
+  x.font='bold 20px system-ui';x.fillText('撞车了 · '+sc+' 分',W/2,H/2);
+  x.font='12px system-ui';x.fillText('按 A 或点画面重开',W/2,H/2+24);}
+ requestAnimationFrame(loop);}
+function die(){dead=true;GBTSYS.vibrate(90);}
+function act(k){if(dead&&(k==='b'||k===' ')){reset();return;}
+ if(k==='ArrowLeft'||k==='a')car=Math.max(0,car-1);
+ else if(k==='ArrowRight'||k==='d')car=Math.min(2,car+1);
+ else if(k==='b'||k===' ')boost=1;}
+document.addEventListener('keydown',function(e){act(e.key);});
+document.addEventListener('keyup',function(e){if(e.key==='b'||e.key===' ')boost=0;});
+v.addEventListener('pointerdown',function(e){var r=v.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width;
+ if(dead){reset();return;}car=px<W/2?Math.max(0,car-1):Math.min(2,car+1);});
+hud();loop();`}
+];
+/* 内置游戏注册成系统应用：抽屉 / 桌面 / 任务栏 / 存档全部真实可用 */
+GB_GAMES.forEach(function(g){ GBT_SYS[g.id]={name:g.name,icon:g.icon}; WIN_APPS[g.id]={name:g.name,icon:g.icon}; });
+GBT_SYS.gamecenter={name:'游戏中心',icon:'🎮'}; WIN_APPS.gamecenter={name:'游戏中心',icon:'🎮'};
+gbtRegisterApps();
+GB_GAMES.forEach(function(g){ if((GBT.cfg.home||[]).indexOf(g.id)<0) GBT.cfg.home.push(g.id); });
+gbtSaveCfg();
+
+/* ---------- 手机式应用外壳 ---------- */
+function gbClock(){ var d=new Date(); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+function gbPadSend(fr,code,down){
+  try{ fr.contentWindow.postMessage({gbt:'pad',code:code,key:code,down:down!==false},'*'); }catch(e){}
+}
+function gbPhoneShell(b,app,orient){
+  b.style.padding='0';
+  const land=orient==='landscape';
+  const win=b.closest('.dwin');
+  if(win&&!win.classList.contains('max')){ win.style.width=land?'660px':'340px'; win.style.height=land?'430px':'660px';
+    win.style.maxHeight='88%'; win.style.maxWidth='94%'; }
+  b.innerHTML='<div class="gb-ph-wrap'+(land?' land':'')+'">'+
+   '<div class="gb-ph-tools"><span class="gb-ph-name">'+gbtEsc(app.icon||'🎮')+' '+gbtEsc(app.name||'应用')+'</span>'+
+     '<button data-pt="rotate" title="切换横竖屏">↻ 横/竖屏</button>'+
+     '<button data-pt="pad" title="显示或隐藏虚拟手柄">🎮 手柄</button>'+
+     '<button data-pt="immerse" title="沉浸式全屏，隐藏窗口边框和系统栏">⛶ 沉浸</button>'+
+     '<button data-pt="reload" title="重新运行应用">⟳ 重开</button>'+
+     '<span class="gb-ph-state" id="gbPhState">真实运行中</span></div>'+
+   '<div class="gb-phone">'+
+     '<div class="gb-ph-status"><span id="gbPhClock">'+gbClock()+'</span><span class="gb-ph-notch"></span><span>▮▮▮ ᯤ 🔋</span></div>'+
+     '<div class="gb-ph-screen"><iframe class="gb-ph-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" title="'+gbtEsc(app.name||'应用')+'"></iframe></div>'+
+     '<div class="gb-ph-nav"><button data-nav="back" title="返回">◁</button><button data-nav="home" title="主屏">○</button><button data-nav="rec" title="最近任务">▢</button></div>'+
+   '</div>'+
+   '<div class="gb-ph-pad" id="gbPhPad"><div class="gb-dpad">'+
+     '<button data-pk="ArrowUp">▲</button><button data-pk="ArrowLeft">◀</button><button data-pk="ArrowDown">▼</button><button data-pk="ArrowRight">▶</button></div>'+
+     '<div class="gb-ab"><button data-pk=" ">A</button><button data-pk="b">B</button></div>'+
+     '<div class="gb-ph-hint">手柄会把按键送进应用里，游戏不用改代码就能响应</div></div>'+
+   '</div>';
+  const fr=b.querySelector('.gb-ph-frame');
+  const doc=gbtPkgDoc({html:app.html,css:app.css,js:app.js});
+  fr.srcdoc=doc;
+  const state=b.querySelector('#gbPhState');
+  const setDoc=()=>{ fr.srcdoc=doc; if(state) state.textContent='已重新运行'; };
+  let ck=null;
+  ck=setInterval(()=>{ const c=b.querySelector('#gbPhClock'); if(c) c.textContent=gbClock();
+    if(!b.isConnected){ clearInterval(ck); window.removeEventListener('message',onMsg); } },20000);
+  /* 虚拟手柄：按下 / 松开 / 触摸取消都发真实键盘事件进 iframe */
+  b.querySelectorAll('[data-pk]').forEach(function(btn){
+    const code=btn.dataset.pk;
+    const down=e=>{ e.preventDefault(); gbPadSend(fr,code,true); btn.classList.add('on');
+      if(navigator.vibrate) navigator.vibrate(8); };
+    const up=e=>{ e.preventDefault(); gbPadSend(fr,code,false); btn.classList.remove('on'); };
+    btn.addEventListener('pointerdown',down); btn.addEventListener('pointerup',up);
+    btn.addEventListener('pointercancel',up); btn.addEventListener('pointerleave',up);
+  });
+  b.querySelectorAll('[data-pt]').forEach(function(btn){ btn.onclick=()=>{
+    const k=btn.dataset.pt;
+    if(k==='reload'){ setDoc(); return; }
+    if(k==='rotate'){ const o=b.querySelector('.gb-ph-wrap').classList.contains('land')?'portrait':'landscape';
+      const w=b.closest('.dwin');
+      if(w&&!w.classList.contains('max')){ w.style.width=o==='landscape'?'660px':'340px'; w.style.height=o==='landscape'?'430px':'660px'; }
+      b.querySelector('.gb-ph-wrap').classList.toggle('land',o==='landscape');
+      if(state) state.textContent=o==='landscape'?'已切横屏':'已切竖屏'; return; }
+    if(k==='pad'){ const p=b.querySelector('#gbPhPad'); p.classList.toggle('show');
+      b.querySelector('.gb-ph-wrap').classList.toggle('padded',p.classList.contains('show')); return; }
+    if(k==='immerse'){ const w=b.closest('.dwin'); if(!w) return;
+      const on=!w.classList.contains('gb-immersive'); w.classList.toggle('gb-immersive',on);
+      if(on){ sysMax(w,w.dataset.app,true); } else { sysMax(w,w.dataset.app,false); }
+      if(state) state.textContent=on?'沉浸式全屏':'窗口模式'; return; }
+  }; });
+  b.querySelectorAll('[data-nav]').forEach(function(btn){ btn.onclick=()=>{
+    const k=btn.dataset.nav;
+    if(k==='back'||k==='home'){ gbPadSend(fr,'Escape',true); gbPadSend(fr,'Escape',false);
+      if(k==='home'){ const w=b.closest('.dwin'); if(w) sysMin(w,w.dataset.app); toast('回到主屏幕'); }
+      else if(state) state.textContent='已返回'; }
+    else { openWin('taskmgr'); }
+  }; });
+  /* 应用内错误 / 震动 / 系统桥回传 */
+  const onMsg=e=>{ const d=e.data||{}; if(d.gbt!=='sys'||e.source!==fr.contentWindow) return;
+    if(d.act==='vibrate'&&navigator.vibrate) navigator.vibrate(d.ms||20);
+    else if(d.act==='apperr'&&state) state.textContent='应用提示：'+String(d.msg||'').slice(0,40);
+  };
+  window.addEventListener('message',onMsg);
+  if(state) state.textContent='应用正在真实运行（不是代码预览）';
+}
+function gbGameById(id){ return GB_GAMES.find(function(g){return g.id===id;}); }
+function gbPhoneWin(b,id){
+  const g=gbGameById(id);
+  if(g) return gbPhoneShell(b,g,g.orient);
+  const a=gbtApp(id);
+  if(a) return gbPhoneShell(b,{name:a.name,icon:a.icon,html:a.html,css:a.css,js:a.js},a.orient||'portrait');
+  b.innerHTML='<div class="gbt-empty">应用不存在</div>';
+}
+function gbGameCenter(b){
+  b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🎮 游戏中心 · 点开就是游戏，不是代码</b>'+
+   '<div class="gbt-hint">这些游戏是真实的 canvas 应用：JS 在应用窗口里执行、画面实时绘制、支持键盘 / 触摸 / 虚拟手柄 / 震动，最高分写进系统存档。打开时自动套上手机外壳（状态栏、三键导航、横竖屏、沉浸全屏）。</div>'+
+   '<div class="gb-gcards">'+GB_GAMES.map(function(g){return '<div class="gb-gcard"><span>'+g.icon+'</span>'+
+     '<div><b>'+gbtEsc(g.name)+'</b><small>'+gbtEsc(g.desc)+'</small></div>'+
+     '<button data-gg="'+g.id+'" class="gp">▶ 运行游戏</button></div>';}).join('')+'</div></div>'+
+   '<div class="gbt-sec"><b>把自己的应用也变成手机游戏</b><div class="gbt-row">'+
+     '<select id="gcSel" style="flex:1;min-width:140px"></select>'+
+     '<button id="gcPick" class="gp">📱 用手机形态运行</button>'+
+     '<button id="gcMaker">✚ 去创建功能</button></div>'+
+     '<div class="gbt-hint">任意 .gbapk 安装包、导入的 .html / .js 文件都能以「手机 App」形态运行：状态栏 + 导航键 + 虚拟手柄，里面长什么样就渲染成什么样，不再显示源码。</div></div></div>';
+  b.querySelectorAll('[data-gg]').forEach(function(x){ x.onclick=()=>openWin(x.dataset.gg); });
+  $('gcMaker').onclick=()=>openWin('maker');
+  const list=gbtAllApps().filter(function(a){return !a.sys;});
+  $('gcSel').innerHTML=list.length?list.map(function(a){return '<option value="'+gbtEsc(a.id)+'">'+gbtEsc(a.name)+'</option>';}).join(''):'<option value="">（还没有安装的应用）</option>';
+  $('gcPick').onclick=()=>{ const id=$('gcSel').value;
+    if(!id){ toast('先到「下载中心」装一个应用'); return openWin('store'); }
+    openWin(id);
+    const w=$('dw_'+id), a=gbtApp(id), bd=w&&w.querySelector('.dw-body');
+    if(a&&bd) gbPhoneShell(bd,{name:a.name,icon:a.icon,html:a.html,css:a.css,js:a.js},'portrait');
+  };
+}
+/* 任意 .gbapk 应用的窗口里加「以手机 App 运行」按钮 */
+const _gbPrevAppWin=gbtAppWin;
+gbtAppWin=function(b,id){
+  const a=gbtApp(id); if(!a) return _gbPrevAppWin(b,id);
+  if(a.mode==='game'||a.game) return gbPhoneShell(b,{name:a.name,icon:a.icon,html:a.html,css:a.css,js:a.js},a.orient||'portrait');
+  _gbPrevAppWin(b,id);
+  const bar=b.querySelector('.gbt-appbar');
+  if(!bar) return;
+  const btn=document.createElement('button'); btn.dataset.aa='phone'; btn.textContent='📱 手机形态运行';
+  bar.appendChild(btn);
+  btn.onclick=()=>gbPhoneShell(b,{name:a.name,icon:a.icon,html:a.html,css:a.css,js:a.js},a.orient||'portrait');
+};
+/* 游戏中心 / 内置游戏接管窗口渲染 */
+const _gbPrevWinBody=renderWinBody;
+renderWinBody=function(el,id){
+  const b=el.querySelector('.dw-body');
+  if(id==='gamecenter'){ b.style.padding=''; return gbGameCenter(b); }
+  if(gbGameById(id)){ b.style.padding=''; return gbPhoneWin(b,id); }
+  return _gbPrevWinBody(el,id);
+};
+/* 导入的 .js / .gbapk 带游戏内容时，安装后直接以游戏形态跑，不再显示源码 */
+const _gbPrevParse=gbtParsePkg;
+gbtParsePkg=function(text,filename){
+  const j=_gbPrevParse(text,filename);
+  const ext=(filename||'').split('.').pop().toLowerCase();
+  if(ext==='js'&&!j.mode){
+    const src=String(text||'').replace(/<\/script/gi,'<\\/script');
+    j.mode='game'; j.icon='🎮';
+    j.html='<canvas id="cv" width="320" height="420" style="width:100%;display:block;background:#0f172a"></canvas><div id="gbLog" style="display:none"></div>';
+    j.js="var o=document.getElementById('gbLog'),l=console.log;console.log=function(){o.textContent+=Array.from(arguments).join(' ')+'\\n'};try{"+
+      src+"}catch(e){o.textContent+=e.message}console.log=l;";
+  }
+  return j;
+};
+/* 记录包的运行形态 */
+const _gbPrevInstall=gbtInstall;
+gbtInstall=function(pkg,from){
+  const ok=_gbPrevInstall(pkg,from);
+  if(ok&&pkg&&pkg.mode&&pkg.type!=='rom'&&GBT.apps.length){ const a=GBT.apps[GBT.apps.length-1];
+    a.mode=pkg.mode; a.orient=pkg.orient||''; gbtSaveApps(); }
+  return ok;
+};
+/* 「创建功能」里写的代码，一键变成手机上的游戏画面，而不是停在代码框 */
+const _gbPrevMaker=gbtMakerWin;
+gbtMakerWin=function(b,el){
+  _gbPrevMaker(b,el);
+  const row=b.querySelector('#gmPreview')?.parentElement;
+  if(!row) return;
+  const run=document.createElement('button'); run.className='gp'; run.textContent='🎮 像手机一样运行';
+  row.appendChild(run);
+  run.onclick=()=>{
+    const p={name:$('gmName').value.trim()||'我的游戏',icon:$('gmIcon').value.trim()||'🎮',
+      html:$('gmHtml').value,css:$('gmCss').value,js:$('gmJs').value};
+    gbPhoneShell(b,p,'portrait');
+    const tools=b.querySelector('.gb-ph-tools');
+    if(tools){ const back=document.createElement('button'); back.textContent='‹ 返回代码';
+      tools.appendChild(back); back.onclick=()=>_gbPrevMaker(b,el); }
+    toast('已按里面的样子运行成游戏，不再是代码');
+  };
 };
 if(typeof gbtApplyUI==='function'&&$('desk')) gbtApplyUI();
