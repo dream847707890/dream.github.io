@@ -1428,3 +1428,104 @@ body.no-model-tag .msg-model,body.no-model-tag .chan-label,body.no-model-tag .re
  .gb-ph-wrap.land .gb-phone{width:100%}.gb-phone{width:100%}
  .gb-ph-wrap.land .gb-ph-screen{height:260px}.gb-ph-screen{height:300px}
 }
+
+/* ================= 文件管理器（真实文件夹） ================= */
+.fm-body{display:flex;flex-direction:column;overflow:hidden!important;padding:0!important;background:#f8fafc;
+  font-size:11.5px;position:relative}
+.fm-bar{display:flex;align-items:center;gap:5px;padding:6px 9px;background:#fff;border-bottom:1px solid #e2e8f0;flex:0 0 auto}
+.fm-bar>button{width:26px;height:24px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;cursor:pointer}
+.fm-crumb{display:flex;align-items:center;gap:3px;flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+.fm-crumb button{border:0;background:none;color:#7c3aed;font-size:11.5px;cursor:pointer;padding:2px 3px}
+.fm-crumb span,.fm-crumb b{color:#94a3b8;font-size:11px}
+.fm-bar input{width:150px;flex:0 0 auto;border:1px solid #e2e8f0;border-radius:7px;padding:4px 8px;font-size:11px;outline:none}
+.fm-tools{display:flex;flex-wrap:wrap;gap:4px;padding:6px 9px;background:#fff;border-bottom:1px solid #e2e8f0;flex:0 0 auto}
+.fm-tools button{border:1px solid #e2e8f0;background:#f8fafc;border-radius:7px;padding:4px 8px;font-size:10.5px;cursor:pointer;white-space:nowrap}
+.fm-tools button:hover{background:#ede9fe;border-color:#c4b5fd}
+.fm-tools .gp{background:var(--gAccent,#7c3aed);color:#fff;border-color:transparent}
+.fm-main{display:flex;flex:1;min-height:0;overflow:hidden}
+.fm-side{width:158px;flex:0 0 158px;background:#fff;border-right:1px solid #e2e8f0;overflow:auto;padding:8px 6px}
+.fm-sgrp{margin-bottom:12px}
+.fm-sgrp b{display:block;font-size:10px;color:#94a3b8;padding:4px 6px;letter-spacing:.5px}
+.fm-sgrp button{display:block;width:100%;text-align:left;border:0;background:none;padding:5px 8px;border-radius:6px;
+  font-size:11px;cursor:pointer;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fm-sgrp button:hover{background:#f1f5f9}.fm-sgrp button.on{background:#ede9fe;color:#6d28d9;font-weight:600}
+.fm-sgrp small{display:block;color:#94a3b8;font-size:10px;padding:4px 6px;line-height:1.6}
+.fm-bar-bg{height:5px;background:#e2e8f0;border-radius:9px;margin-top:6px;overflow:hidden}
+.fm-bar-bg i{display:block;height:100%;background:var(--gAccent,#7c3aed)}
+.fm-content{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.fm-list{flex:1;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:3px;align-content:flex-start}
+.fm-list.grid{flex-direction:row;flex-wrap:wrap;gap:7px}
+.fm-item{display:flex;align-items:center;gap:8px;padding:7px 9px;background:#fff;border:1px solid #e8edf3;
+  border-radius:8px;cursor:pointer;user-select:none;position:relative}
+.fm-item:hover{border-color:#c4b5fd;background:#faf8ff}
+.fm-item.sel{border-color:var(--gAccent,#7c3aed);background:#f3efff;box-shadow:0 0 0 1px var(--gAccent,#7c3aed)}
+.fm-list.grid .fm-item{width:112px;flex-direction:column;text-align:center;padding:10px 5px;gap:4px}
+.fm-ico{font-size:20px;flex:0 0 auto}.fm-list.grid .fm-ico{font-size:30px}
+.fm-t{flex:1;min-width:0}.fm-t b{display:block;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fm-t small{display:block;color:#94a3b8;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fm-star{color:#fbbf24;font-size:13px;position:absolute;right:8px;top:5px}
+.fm-status{display:flex;gap:14px;flex:0 0 auto;padding:5px 10px;background:#fff;border-top:1px solid #e2e8f0;color:#64748b;font-size:10px}
+.fm-menu{display:none;position:fixed;z-index:99999;background:#fff;border:1px solid #e2e8f0;border-radius:10px;
+  box-shadow:0 12px 32px #0003;padding:4px;width:150px}
+.fm-menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 9px;
+  border-radius:6px;font-size:11px;cursor:pointer;color:#334155}
+.fm-menu button:hover{background:#ede9fe;color:#6d28d9}
+.dwin.max .fm-body,.dwin.snap-left .fm-body,.dwin.snap-right .fm-body{height:100%}
+@media(max-width:760px){.fm-side{display:none}.fm-bar input{width:100px}}
+/* ================= 设备风格中心 ================= */
+.gb-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-top:8px}
+.gb-card{display:flex;gap:9px;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:11px;
+  padding:9px;cursor:pointer;transition:.12s}
+.gb-card:hover{border-color:var(--cc,var(--gAccent,#7c3aed));transform:translateY(-1px)}
+.gb-card.on{border-color:var(--gAccent,#7c3aed);background:#f3efff;box-shadow:0 0 0 1px var(--gAccent,#7c3aed)}
+.gb-card>span{font-size:22px;flex:0 0 auto}
+.gb-card b{display:block;font-size:11.5px}.gb-card small{display:block;color:#64748b;font-size:10px;line-height:1.5;margin-top:2px}
+/* 设备形态：尺寸、任务栏、图标、窗口都跟着变 */
+.desk.gbt[data-form="tablet"]{width:min(900px,95vw);height:min(680px,92vh);border-radius:22px;border-width:8px}
+.desk.gbt[data-form="tablet"] .desk-taskbar{border-radius:18px;margin:0 12px 10px;height:52px}
+.desk.gbt[data-form="tablet"] .gbt-icon .di{border-radius:16px}
+.desk.gbt[data-form="laptop"]{width:min(1180px,96vw);height:min(748px,92vh);border-radius:12px;border-width:6px}
+.desk.gbt[data-form="laptop"] .desk-taskbar{height:38px}
+.desk.gbt[data-form="fold"]{width:min(760px,94vw);height:min(900px,94vh);border-radius:26px;border-width:9px}
+.desk.gbt[data-form="fold"] .desk-stage::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;
+  background:rgba(255,255,255,.12);pointer-events:none;z-index:2}
+.desk.gbt[data-form="tv"]{width:96vw;height:90vh;border-radius:8px;border-width:4px}
+.desk.gbt[data-form="tv"] .desk-taskbar{height:64px}
+.desk.gbt[data-form="tv"] .desk-tb-items button{font-size:16px;padding:10px 18px}
+.desk.gbt[data-form="tv"] .gbt-icon{font-size:15px}
+.desk.gbt[data-form="tv"] .gbt-icon .di{font-size:40px}
+.desk.gbt[data-form="car"]{width:min(1000px,96vw);height:min(560px,86vh);border-radius:18px;border-width:8px}
+.desk.gbt[data-form="car"] .desk-taskbar{height:72px;border-radius:14px;margin:0 10px 10px}
+.desk.gbt[data-form="car"] .desk-tb-items button{font-size:15px;padding:12px 16px;border-radius:14px}
+.desk.gbt[data-form="watch"]{width:min(330px,94vw);height:min(390px,84vh);border-radius:56px;border-width:12px}
+.desk.gbt[data-form="watch"] .gbt-status{height:26px;font-size:10px}
+.desk.gbt[data-form="watch"] .desk-taskbar{height:36px;border-radius:18px;margin:0 10px 8px}
+.desk.gbt[data-form="watch"] .gbt-icon{font-size:9px}
+.desk.gbt[data-form="watch"] .gbt-icon .di{border-radius:50%;font-size:20px}
+.desk.gbt[data-form="watch"] .dwin{border-radius:18px}
+.desk.gbt[data-form="watch"] .desk-icons{top:38px;left:10px;right:10px;bottom:52px}
+/* 视觉风格 */
+.desk.gbt[data-gstyle="glass"] .desk-taskbar{backdrop-filter:blur(18px);background:rgba(255,255,255,.18)}
+.desk.gbt[data-gstyle="glass"] .dwin{backdrop-filter:blur(14px);background:rgba(255,255,255,.86)}
+.desk.gbt[data-gstyle="paper"]{color:#3f2d10}.desk.gbt[data-gstyle="paper"] .desk-taskbar{background:rgba(120,80,20,.16)}
+.desk.gbt[data-gstyle="paper"] .dwin{background:#fffdf5;border:1px solid #e7d8b0}
+.desk.gbt[data-gstyle="neon"] .desk-taskbar{box-shadow:0 0 22px #d946ef88}
+.desk.gbt[data-gstyle="neon"] .dwin{box-shadow:0 0 22px #a855f766}
+.desk.gbt[data-gstyle="cyber"] .dwin{border:1px solid #22d3ee;border-radius:2px;background:#04131a;color:#a5f3fc}
+.desk.gbt[data-gstyle="cyber"] .desk-taskbar{background:rgba(8,145,178,.28);border-top:1px solid #22d3ee}
+.desk.gbt[data-gstyle="retro"]{image-rendering:pixelated;font-family:ui-monospace,monospace}
+.desk.gbt[data-gstyle="retro"] .dwin{border:2px outset #94a3b8;border-radius:0}
+.desk.gbt[data-gstyle="retro"] .desk-taskbar{background:#c0c0c0;color:#000}
+.desk.gbt[data-gstyle="minimal"]{color:#0f172a}.desk.gbt[data-gstyle="minimal"] .desk-taskbar{background:rgba(255,255,255,.72)}
+.desk.gbt[data-gstyle="minimal"] .dwin{box-shadow:0 8px 24px #0002}
+.desk.gbt[data-gstyle="ocean"] .desk-taskbar{background:rgba(2,132,199,.45);backdrop-filter:blur(10px)}
+.desk.gbt[data-gstyle="sakura"] .desk-taskbar{background:rgba(236,72,153,.22)}
+.desk.gbt[data-gstyle="sakura"] .dwin{border:1px solid #f9a8d4}
+.desk.gbt[data-gstyle="gold"] .desk-taskbar{background:linear-gradient(90deg,#422006,#a16207,#422006);color:#fde68a}
+.desk.gbt[data-gstyle="gold"] .dwin{background:#1c1917;color:#fef3c7;border:1px solid #a16207}
+/* 显示效果开关 */
+.desk.gbt[data-dim="1"] .desk-stage{filter:brightness(.68)}
+.desk.gbt[data-invert="1"]{filter:invert(1) hue-rotate(180deg)}
+.desk.gbt[data-noanim="1"] *{transition:none!important;animation:none!important}
+/* 分类按钮兜底换行 */
+.fc-cats{display:flex;flex-wrap:wrap;gap:5px}

@@ -1431,7 +1431,7 @@ function gbtPkgDoc(a){
    "d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff1f2;color:#be123c;"+
    "border:1px solid #fda4af;border-radius:10px;padding:8px 10px;font:12px/1.5 system-ui;box-shadow:0 6px 18px #0002';"+
    "d.textContent='应用运行提示：'+m;document.body.appendChild(d);setTimeout(function(){d.remove()},6000)}";
-  return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>'+css+'</style></head><body>'+html+
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>'+css+'</style></head><body>'+html+
     '<script>'+bridge+guard+'try{'+js+'}catch(e){__gbErr(e.message)}<\/script></body></html>';
 }
 function gbtPkgName(a){ return (a.name||a.package||'应用').replace(/[^\w\u4e00-\u9fa5.-]/g,'_'); }
@@ -4216,4 +4216,784 @@ gbtMakerWin=function(b,el){
     toast('已按里面的样子运行成游戏，不再是代码');
   };
 };
+if(typeof gbtApplyUI==='function'&&$('desk')) gbtApplyUI();
+
+/* ==========================================================
+   文件管理器 · 真实目录系统（可自己新建 / 重装 / 管理文件夹）
+   文件夹树、文本文件、回收站、复制剪切粘贴、拖拽、搜索、排序、
+   收藏、属性、批量操作、导入导出、存储统计，全部真实持久化
+   ========================================================== */
+const FM={
+  folders:D.get('gbt_fm_folders',[{path:'/',name:'此电脑',parent:'',at:0,color:'',star:false}]),
+  trash:D.get('gbt_fm_trash',[]), star:D.get('gbt_fm_star',[]), recent:D.get('gbt_fm_recent',[]),
+  cur:'/', view:D.get('gbt_fm_view','list'), sort:D.get('gbt_fm_sort','name'),
+  hidden:D.get('gbt_fm_hidden',false), q:'', sel:[], clip:null, hist:[], back:[],
+  get docs(){ return DESK.docs||{}; }
+};
+function fmSave(){
+  D.set('gbt_fm_folders',FM.folders); D.set('gbt_fm_trash',FM.trash);
+  D.set('gbt_fm_star',FM.star); D.set('gbt_fm_recent',FM.recent);
+  D.set('gbt_fm_view',FM.view); D.set('gbt_fm_sort',FM.sort); D.set('gbt_fm_hidden',FM.hidden);
+}
+function fmPath(p,name){ return (p==='/'?'':'/')+'/' ; }
+function fmReal(){ const c=FM.cur;
+  return (c==='/'||c==='__trash__'||c==='__star__'||c==='__recent__')?'/':c; }
+function fmFull(parent,name){
+  if(!parent||parent.charAt(0)==='_') parent='/';
+  return (parent==='/'?'':'/'+parent.replace(/^\//,''))+'/'+name;
+}
+function fmFolderPath(){ return FM.cur; }
+function fmDirs(){ return FM.folders.filter(f=>f.path!=='/'); }
+function fmChildren(path){ return fmDirs().filter(f=>f.parent===path); }
+function fmFiles(path){ return (GBT.files||[]).filter(f=>(f.folder||'/')===path); }
+function fmRec(name){ return (GBT.files||[]).find(f=>f.name===name); }
+function fmUnique(name){
+  let n=name,i=1,dot=n.lastIndexOf('.');
+  while(fmRec(n)){ n=dot>0?name.slice(0,dot)+'('+i+')'+name.slice(dot):name+'('+i+')'; i++; }
+  return n;
+}
+async function fmPut(o){ await GBTFS.init(); await GBTFS.put(o); await gbtRefreshFiles(); }
+async function fmRename(name,to){
+  const rec=await GBTFS.get(name); if(!rec) return '找不到 '+name;
+  to=fmUnique(to); await GBTFS.del(name); await fmPut(Object.assign({},rec,{name:to,at:Date.now()}));
+  FM.star=FM.star.map(x=>x===name?to:x); fmSave(); return '已重命名为 '+to;
+}
+async function fmDel(names){
+  names=[].concat(names||[]); let n=0;
+  for(const name of names){ const rec=await GBTFS.get(name); if(!rec) continue;
+    FM.trash.push({kind:'file',rec:rec,at:Date.now()}); await GBTFS.del(name); n++; }
+  fmSave(); await gbtRefreshFiles(); return '已把 '+n+' 个文件放进回收站';
+}
+async function fmRestore(i){
+  const t=i===undefined?FM.trash.length-1:i, it=FM.trash[t]; if(!it) return '回收站是空的';
+  if(it.kind==='file'){ const name=fmUnique(it.rec.name); await fmPut(Object.assign({},it.rec,{name:name,at:Date.now()})); }
+  else { FM.folders.push(it.folder); fmSave(); }
+  FM.trash.splice(t,1); fmSave(); await gbtRefreshFiles(); return '已还原 '+((it.rec&&it.rec.name)||(it.folder&&it.folder.name)||'项目');
+}
+async function fmPaste(){
+  if(!FM.clip||!FM.clip.names.length) return '剪贴板里没有文件';
+  let n=0;
+  for(const name of FM.clip.names){ const rec=await GBTFS.get(name); if(!rec) continue;
+    const to=fmUnique(rec.name);
+    await fmPut(Object.assign({},rec,{name:to,folder:fmReal(),at:Date.now()}));
+    if(FM.clip.mode==='cut') await GBTFS.del(name);
+    n++; }
+  const mode=FM.clip.mode; FM.clip=null; await gbtRefreshFiles();
+  return (mode==='cut'?'已移动 ':'已复制 ')+n+' 个文件到 '+fmReal();
+}
+async function fmSetFolder(names,path){
+  let n=0; for(const name of [].concat(names)){ const rec=await GBTFS.get(name); if(!rec) continue;
+    await fmPut(Object.assign({},rec,{folder:path,at:Date.now()})); n++; }
+  return '已把 '+n+' 个文件移动到 '+path;
+}
+function fmAddRecent(name){ FM.recent=[name].concat(FM.recent.filter(x=>x!==name)).slice(0,20); fmSave(); }
+function fmSize(n){ return n>1048576?(n/1048576).toFixed(1)+' MB':(n>1024?(n/1024).toFixed(1)+' KB':n+' B'); }
+function fmIcon(f){
+  const e=(f.name.split('.').pop()||'').toLowerCase();
+  if(/^(png|jpg|jpeg|gif|webp|bmp|svg)$/.test(e)) return '🖼';
+  if(/^(mp4|webm|mov|avi|mkv)$/.test(e)) return '🎬';
+  if(/^(mp3|wav|ogg|m4a)$/.test(e)) return '🎵';
+  if(/^(gbapk|gbrom|gbui)$/.test(e)) return '📦';
+  if(/^(pdf)$/.test(e)) return '📕';
+  if(/^(zip|rar|7z|tar|gz)$/.test(e)) return '🗜';
+  if(/^(js|json|css|html|htm|py|java|c|cpp|xml|log|md|txt|csv)$/.test(e)) return '📄';
+  return '📃';
+}
+function fmCrumb(path){
+  if(path==='/') return '<button data-fp="/">此电脑</button>';
+  const parts=path.replace(/^\//,'').split('/'); let acc='';
+  return '<button data-fp="/">此电脑</button>'+parts.map((p,i)=>{ acc+='/'+p;
+    return '<span>›</span><button data-fp="'+gbtEsc(acc)+'">'+gbtEsc(p)+'</button>'; }).join('');
+}
+function fmSort(a,b){
+  const k=FM.sort;
+  if(k==='size') return (b.size||0)-(a.size||0);
+  if(k==='at') return (b.at||0)-(a.at||0);
+  if(k==='type') return String(a.type||'').localeCompare(String(b.type||''));
+  return String(a.name).localeCompare(String(b.name),'zh-CN');
+}
+function fmItemFile(f,i){
+  const on=FM.sel.indexOf(f.name)>-1, st=FM.star.indexOf(f.name)>-1;
+  return '<div class="fm-item'+(on?' sel':'')+'" data-fi="'+gbtEsc(f.name)+'" draggable="true">'+
+    '<span class="fm-ico">'+fmIcon(f)+'</span><div class="fm-t"><b>'+gbtEsc(f.name)+'</b>'+
+    '<small>'+fmSize(f.size||0)+' · '+new Date(f.at||Date.now()).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})+'</small></div>'+
+    (st?'<span class="fm-star on">★</span>':'')+'</div>';
+}
+function fmItemDir(d){
+  return '<div class="fm-item fm-dir" data-fd="'+gbtEsc(d.path)+'" draggable="true">'+
+    '<span class="fm-ico" style="color:'+gbtEsc(d.color||'#fbbf24')+'">📁</span>'+
+    '<div class="fm-t"><b>'+gbtEsc(d.name)+'</b><small>文件夹 · '+fmChildren(d.path).length+' 个子目录 · '+fmFiles(d.path).length+' 个文件</small></div>'+
+    (d.star?'<span class="fm-star on">★</span>':'')+'</div>';
+}
+function gbtFileMgrWin(b){
+  b.style.padding='0'; b.classList.add('fm-body');
+  const w0=b.closest('.dwin');
+  if(w0&&!w0.classList.contains('max')){ w0.style.width='780px'; w0.style.height='540px'; w0.style.maxWidth='94%'; }
+  const root=()=>GBTFS.init().then(()=>gbtRefreshFiles());
+  const draw=()=>{
+    if(!b.isConnected) return;
+    const dirs=fmChildren(FM.cur).sort((a,c)=>a.name.localeCompare(c.name,'zh-CN'));
+    let files=fmFiles(FM.cur);
+    if(FM.q) files=files.filter(f=>f.name.toLowerCase().indexOf(FM.q.toLowerCase())>-1);
+    files=files.slice().sort(fmSort);
+    if(FM.hidden) files=files.filter(f=>f.name.charAt(0)!=='.');
+    const inTrash=FM.cur==='__trash__', inStar=FM.cur==='__star__', inRecent=FM.cur==='__recent__';
+    const list=inTrash?[]:(inStar?files.filter(f=>FM.star.indexOf(f.name)>-1):
+      (inRecent?files.filter(f=>FM.recent.indexOf(f.name)>-1):files));
+    const title=inTrash?'🗑 回收站':(inStar?'★ 收藏夹':(inRecent?'◷ 最近文件':(FM.cur==='/'?'此电脑':FM.cur.split('/').pop())));
+    const bytes=(GBT.files||[]).reduce((n,f)=>n+(f.size||0),0);
+    b.innerHTML='<div class="fm-bar"><button id="fmBack" title="后退">‹</button><button id="fmUp" title="上一级">↑</button>'+
+      '<div class="fm-crumb">'+fmCrumb(inTrash||inStar||inRecent?'/':FM.cur)+'<span>›</span><b>'+gbtEsc(title)+'</b></div>'+
+      '<input id="fmQ" placeholder="🔍 搜索当前目录" value="'+gbtEsc(FM.q)+'"></div>'+
+      '<div class="fm-tools">'+
+        '<button id="fmMk" class="gp">＋ 新建文件夹</button><button id="fmNewTxt">＋ 新建文本</button>'+
+        '<button id="fmImp">📥 导入文件</button><input type="file" id="fmFile" multiple style="display:none">'+
+        '<button id="fmCopy">⧉ 复制</button><button id="fmCut">✂ 剪切</button><button id="fmPaste">📋 粘贴</button>'+
+        '<button id="fmRen">✎ 重命名</button><button id="fmDel">🗑 删除</button><button id="fmStar">★ 收藏</button>'+
+        '<button id="fmSort">⇅ 排序：'+({name:'名称',size:'大小',at:'时间',type:'类型'}[FM.sort])+'</button>'+
+        '<button id="fmView">'+(FM.view==='grid'?'☰ 列表':'▦ 网格')+'</button>'+
+        '<button id="fmHide">'+(FM.hidden?'◉ 显示隐藏':'◎ 隐藏隐藏')+'</button>'+
+        '<button id="fmSel">☑ 全选</button><button id="fmProp">ⓘ 属性</button>'+
+        '<button id="fmExp">⬇ 导出清单</button><button id="fmPack">🗜 导出文件包</button>'+
+        '<button id="fmMove">⤳ 移到文件夹</button><button id="fmRestore">↩ 还原</button>'+
+        '<button id="fmEmpty">× 清空回收站</button>'+
+      '</div>'+
+      '<div class="fm-main"><div class="fm-side">'+
+        '<div class="fm-sgrp"><b>快捷访问</b>'+
+        [['/','🖥 此电脑'],['__star__','★ 收藏夹'],['__recent__','◷ 最近文件'],['__trash__','🗑 回收站']].map(x=>
+          '<button data-go="'+x[0]+'" class="'+(FM.cur===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
+        '<div class="fm-sgrp"><b>我的文件夹</b>'+(fmDirs().length?fmDirs().map(d=>
+          '<button data-go="'+gbtEsc(d.path)+'" class="'+(FM.cur===d.path?'on':'')+'" style="padding-left:'+(8+(d.path.split('/').length-2)*10)+'px">📁 '+gbtEsc(d.name)+'</button>').join(''):'<small>还没有文件夹，点上面「＋ 新建文件夹」</small>')+'</div>'+
+        '<div class="fm-sgrp"><b>存储</b><small>已用 '+fmSize(bytes)+' · '+GBTSafeCount(GBT.files||[])+' 个文件 · '+fmDirs().length+' 个文件夹</small>'+
+        '<div class="fm-bar-bg"><i style="width:'+Math.min(100,bytes/1048576/10*100)+'%"></i></div></div></div>'+
+      '<div class="fm-content"><div class="fm-list '+FM.view+'" id="fmList">'+
+        (inTrash? (FM.trash.length?FM.trash.map((t,i)=>'<div class="fm-item" data-rt="'+i+'"><span class="fm-ico">'+(t.kind==='folder'?'📁':fmIcon(t.rec))+'</span>'+
+          '<div class="fm-t"><b>'+gbtEsc((t.rec&&t.rec.name)||(t.folder&&t.folder.name)||'项目')+'</b><small>删除于 '+new Date(t.at).toLocaleString('zh-CN')+'</small></div></div>').join(''):'<div class="gbt-empty">回收站是空的</div>') :
+         (FM.cur==='/'||!inStar&&!inRecent?dirs.map(fmItemDir).join(''):'')+
+         (list.length?list.map(fmItemFile).join(''):(!dirs.length?'<div class="gbt-empty">这个文件夹还是空的，可以导入文件或新建文本</div>':'')))+
+      '</div><div class="fm-status"><span>'+(inTrash?FM.trash.length:(dirs.length+list.length))+' 个项目</span>'+
+        '<span>已选 '+FM.sel.length+'</span><span>路径：'+gbtEsc(FM.cur)+'</span>'+
+        '<span>'+(FM.clip?FM.clip.mode==='cut'?'剪切 ':'复制 '+FM.clip.names.length+' 项':'剪贴板空')+'</span></div></div></div>'+
+      '<div class="fm-menu" id="fmMenu"></div>';
+    const go=(p)=>{ FM.hist.push(FM.cur); FM.cur=p; FM.q=''; FM.sel=[]; draw(); };
+    b.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>go(x.dataset.go));
+    b.querySelectorAll('[data-fp]').forEach(x=>x.onclick=()=>go(x.dataset.fp));
+    $('fmBack').onclick=()=>{ if(FM.hist.length){ FM.back.push(FM.cur); FM.cur=FM.hist.pop(); FM.q=''; draw(); } else toast('已经在最前了'); };
+    $('fmUp').onclick=()=>{ const p=FM.cur==='/'?'/':FM.cur.split('/').slice(0,-1).join('/')||'/'; go(p); };
+    $('fmQ').oninput=e=>{ FM.q=e.target.value; draw(); const q=b.querySelector('#fmQ'); if(q){ q.focus(); q.setSelectionRange(q.value.length,q.value.length); } };
+    const picked=()=>FM.sel.length?FM.sel.slice():null;
+    const need=()=>{ if(!FM.sel.length){ toast('先选中一个文件或文件夹'); return null; } return FM.sel.slice(); };
+    $('fmMk').onclick=()=>{ const n=(prompt('新文件夹名称','新建文件夹')||'').trim(); if(!n) return;
+      const base=fmReal(), p=fmFull(base,n);
+      if(FM.folders.some(f=>f.path===p)){ toast('这个文件夹已存在'); return; }
+      FM.folders.push({path:p,name:n,parent:base,at:Date.now(),color:'',star:false});
+      if(FM.cur!==base) FM.cur=base;
+      fmSave(); sysNotify('文件管理器','已新建文件夹 '+n); draw(); toast('✓ 已新建文件夹 '+n); };
+    $('fmNewTxt').onclick=async()=>{ const n=(prompt('文本文件名','新建文本.txt')||'').trim(); if(!n) return;
+      const name=fmUnique(n); await fmPut({name:name,type:'txt',size:0,at:Date.now(),text:true,data:'',folder:fmReal()});
+      draw(); toast('✓ 已新建 '+name+'，双击可以编辑'); };
+    $('fmImp').onclick=()=>$('fmFile').click();
+    $('fmFile').onchange=async e=>{ const fs=[...e.target.files]; e.target.value='';
+      if(!fs.length) return; await GBTFS.init();
+      for(const f of fs){ if(f.size>6*1024*1024){ toast(f.name+' 超过 6MB'); continue; }
+        const ext=(f.name.split('.').pop()||'').toLowerCase();
+        const isText=/^(txt|md|js|json|html|htm|css|csv|xml|py|java|c|cpp|log|gbapk|gbrom|gbui)$/.test(ext);
+        const data=await new Promise(r=>{ const rd=new FileReader(); rd.onload=()=>r(rd.result); rd.onerror=()=>r('');
+          isText?rd.readAsText(f):rd.readAsDataURL(f); });
+        await GBTFS.put({name:fmUnique(f.name),type:f.type||ext,size:f.size,at:Date.now(),text:isText,data:String(data).slice(0,6000000),folder:fmReal()}); }
+      await gbtRefreshFiles(); draw(); toast('✓ 已导入 '+fs.length+' 个文件到 '+FM.cur); };
+    $('fmCopy').onclick=()=>{ const s=need(); if(!s) return; FM.clip={mode:'copy',names:s}; draw(); toast('已复制 '+s.length+' 项'); };
+    $('fmCut').onclick=()=>{ const s=need(); if(!s) return; FM.clip={mode:'cut',names:s}; draw(); toast('已剪切 '+s.length+' 项'); };
+    $('fmPaste').onclick=async()=>{ toast(await fmPaste()); draw(); };
+    $('fmRen').onclick=async()=>{ const s=need(); if(!s) return;
+      const to=(prompt('重命名为',s[0])||'').trim(); if(!to) return; toast(await fmRename(s[0],to)); draw(); };
+    $('fmDel').onclick=async()=>{ const s=need(); if(!s) return;
+      toast(await fmDel(s)); FM.sel=[]; draw(); };
+    $('fmStar').onclick=()=>{ const s=need(); if(!s) return;
+      s.forEach(n=>{ const i=FM.star.indexOf(n); i>-1?FM.star.splice(i,1):FM.star.push(n); });
+      fmSave(); draw(); toast('已切换收藏'); };
+    $('fmSort').onclick=()=>{ const ks=['name','size','at','type']; FM.sort=ks[(ks.indexOf(FM.sort)+1)%ks.length]; fmSave(); draw(); };
+    $('fmView').onclick=()=>{ FM.view=FM.view==='grid'?'list':'grid'; fmSave(); draw(); };
+    $('fmHide').onclick=()=>{ FM.hidden=!FM.hidden; fmSave(); draw(); };
+    $('fmSel').onclick=()=>{ const all=[...b.querySelectorAll('[data-fi]')].map(x=>x.dataset.fi);
+      FM.sel=FM.sel.length?[]:all; draw(); };
+    $('fmProp').onclick=async()=>{ const s=need(); if(!s) return; const r=await GBTFS.get(s[0]); if(!r) return;
+      sysNotify('文件属性',r.name+' · '+fmSize(r.size||0)+' · '+(r.type||'文件')+' · '+new Date(r.at).toLocaleString('zh-CN')+' · 位置 '+(r.folder||'/'));
+      toast('属性已发到通知中心'); };
+    $('fmExp').onclick=()=>{ const lines=['GPT ALL OS 文件清单 · '+new Date().toLocaleString('zh-CN'),'',
+      '文件夹：'].concat(FM.folders.map(f=>'  '+f.path)).concat(['','文件：'])
+      .concat((GBT.files||[]).map(f=>'  '+(f.folder||'/')+'/'+f.name+'  '+fmSize(f.size||0)));
+      gbtDownload('文件清单.txt',lines.join('\n'),'text/plain;charset=utf-8'); toast('已导出文件清单'); };
+    $('fmPack').onclick=async()=>{ const names=FM.sel.length?FM.sel:(GBT.files||[]).filter(f=>(f.folder||'/')===FM.cur).map(f=>f.name);
+      const pack={type:'gbpack',name:'文件包',folders:FM.folders,files:[]};
+      for(const n of names){ const r=await GBTFS.get(n); if(r) pack.files.push(r); }
+      gbtDownload('GPT-ALL-文件包.json',JSON.stringify(pack,null,2),'application/json;charset=utf-8');
+      toast('已导出 '+pack.files.length+' 个文件的文件包（可再导入）'); };
+    $('fmMove').onclick=async()=>{ const s=need(); if(!s) return;
+      const ds=fmDirs().map((d,i)=>(i+1)+'. '+d.path).join('\n');
+      const n=prompt('移到哪个文件夹（输入编号）：\n1. /（根目录）\n'+ds,'1'); if(!n) return;
+      const p=(+n===1)?'/':(fmDirs()[(+n)-2]||{}).path; if(!p) return;
+      toast(await fmSetFolder(s,p)); FM.sel=[]; draw(); };
+    $('fmRestore').onclick=async()=>{ toast(await fmRestore()); draw(); };
+    $('fmEmpty').onclick=()=>{ if(!confirm('清空回收站？里面的文件将无法还原。')) return;
+      FM.trash=[]; fmSave(); draw(); toast('回收站已清空'); };
+    /* 选中 / 双击打开 / 右键菜单 / 拖拽 */
+    const items=[...b.querySelectorAll('[data-fi],[data-fd],[data-rt]')];
+    items.forEach(el=>{
+      el.onclick=e=>{ const n=el.dataset.fi; if(!n) return;
+        if(e.ctrlKey||e.metaKey){ const i=FM.sel.indexOf(n); i>-1?FM.sel.splice(i,1):FM.sel.push(n); }
+        else FM.sel=[n]; draw(); };
+      el.ondblclick=async()=>{
+        if(el.dataset.fd){ go(el.dataset.fd); return; }
+        if(el.dataset.rt){ toast(await fmRestore(+el.dataset.rt)); draw(); return; }
+        const n=el.dataset.fi, r=await GBTFS.get(n); if(!r) return; fmAddRecent(n);
+        if(r.text&&/^(txt|md|json|js|html|htm|css|csv|log|gbapk|gbrom|gbui)$/i.test(n.split('.').pop())){
+          GBT.viewFile={name:n}; openWin('viewer'); }
+        else { GBT.viewFile={name:n}; openWin('viewer'); }
+      };
+      el.oncontextmenu=e=>{ e.preventDefault(); FM.sel=el.dataset.fi?[el.dataset.fi]:[];
+        const m=$('fmMenu'); if(!m) return;
+        m.innerHTML='<button data-m="open">👁 打开</button><button data-m="ren">✎ 重命名</button>'+
+          '<button data-m="copy">⧉ 复制</button><button data-m="cut">✂ 剪切</button>'+
+          '<button data-m="del">🗑 删除</button><button data-m="star">★ 收藏</button>'+
+          '<button data-m="prop">ⓘ 属性</button><button data-m="dl">↓ 下载</button>'+
+          '<button data-m="install">📦 装进系统</button><button data-m="move">⤳ 移到…</button>';
+        m.style.display='block'; m.style.left=Math.min(e.clientX,window.innerWidth-180)+'px';
+        m.style.top=Math.min(e.clientY,window.innerHeight-280)+'px';
+        m.querySelectorAll('[data-m]').forEach(x=>x.onclick=async()=>{ const k=x.dataset.m; m.style.display='none';
+          if(k==='open') el.ondblclick();
+          else if(k==='ren')$('fmRen').click(); else if(k==='del')$('fmDel').click();
+          else if(k==='copy')$('fmCopy').click(); else if(k==='cut')$('fmCut').click();
+          else if(k==='star')$('fmStar').click(); else if(k==='prop')$('fmProp').click();
+          else if(k==='move')$('fmMove').click();
+          else if(k==='dl'){ const r=await GBTFS.get(FM.sel[0]); if(r){ if(r.text)gbtDownload(r.name,r.data,'text/plain;charset=utf-8');
+            else { const a=document.createElement('a'); a.href=r.data; a.download=r.name; a.click(); } } }
+          else if(k==='install'){ const r=await GBTFS.get(FM.sel[0]); if(r&&r.text){ try{
+              const p=gbtParsePkg(r.data,r.name); gbtInstall(p,'文件管理器'); toast('✓ 已装进系统'); }catch(err){ toast(err.message); } } }
+        });
+      };
+      el.ondragstart=e=>{ e.dataTransfer.setData('text/plain',el.dataset.fi||el.dataset.fd||''); };
+      el.ondragover=e=>e.preventDefault();
+      el.ondrop=async e=>{ e.preventDefault(); const from=e.dataTransfer.getData('text/plain');
+        if(el.dataset.fd&&from){ toast(await fmSetFolder(from,el.dataset.fd)); draw(); } };
+    });
+    const cv=b.querySelector('.fm-content');
+    if(cv) cv.onclick=e=>{ if(e.target===cv||e.target.className==='fm-list'){ FM.sel=[]; const m=$('fmMenu'); if(m)m.style.display='none'; draw(); } };
+  };
+  draw(); root().then(draw);
+  /* 拖文件进窗口即可导入到当前目录 */
+  b.ondragover=e=>e.preventDefault();
+  b.ondrop=async e=>{ e.preventDefault(); if(e.target.closest('.fm-item')) return;
+    const fs=[...e.dataTransfer.files]; if(!fs.length) return;
+    await gbtImportFiles(fs);
+    for(const f of fs){ const r=await GBTFS.get(f.name); if(r) await GBTFS.put(Object.assign({},r,{folder:fmReal()})); }
+    await gbtRefreshFiles(); draw(); toast('✓ 已拖入 '+fs.length+' 个文件'); };
+}
+function GBTSafeCount(a){ return Array.isArray(a)?a.length:0; }
+/* 功能中心 / 100+ 功能调用的文件系统 API */
+const FM_API={
+  open(p){ FM.cur=p||'/'; FM.q=''; const w=$('dw_files'); if(w) renderWinBody(w,'files'); else { openWin('files'); }
+    return '已打开 '+(FM.cur==='/'?'此电脑':FM.cur); },
+  mkdir(name){ const n=(name||'新建文件夹'), base=fmReal(), p=fmFull(base,n);
+    if(FM.folders.some(f=>f.path===p)) return '文件夹已存在：'+p;
+    FM.folders.push({path:p,name:n,parent:base,at:Date.now(),color:'',star:false}); fmSave();
+    const w=$('dw_files'); if(w) renderWinBody(w,'files'); sysNotify('文件管理器','新建文件夹 '+n); return '✓ 新建文件夹 '+p; },
+  mkdirDeep(){ const base=['文档','图片','视频','音乐','下载','应用','游戏','备份'];
+    let n=0; base.forEach(x=>{ const p='/'+x; if(!FM.folders.some(f=>f.path===p)){
+      FM.folders.push({path:p,name:x,parent:'/',at:Date.now()+n,color:'',star:false}); n++; } });
+    fmSave(); const w=$('dw_files'); if(w) renderWinBody(w,'files'); return '✓ 已建好 '+n+' 个常用文件夹（文档/图片/视频/音乐/下载/应用/游戏/备份）'; },
+  rmdir(){ const ds=fmDirs(); if(!ds.length) return '还没有文件夹'; const d=ds[ds.length-1];
+    FM.folders=FM.folders.filter(f=>f.path!==d.path&&f.parent!==d.path);
+    FM.trash.push({kind:'folder',folder:d,at:Date.now()}); fmSave();
+    const w=$('dw_files'); if(w) renderWinBody(w,'files'); return '已删除文件夹 '+d.path+'（可在回收站还原）'; },
+  color(){ const ds=fmDirs(); if(!ds.length) return '还没有文件夹';
+    const cols=['#fbbf24','#60a5fa','#34d399','#f472b6','#a78bfa','#fb7185'];
+    const d=ds[Math.floor(Math.random()*ds.length)]; d.color=cols[Math.floor(Math.random()*cols.length)];
+    fmSave(); const w=$('dw_files'); if(w) renderWinBody(w,'files'); return '✓ '+d.name+' 文件夹已换色'; },
+  starDir(){ const ds=fmDirs(); if(!ds.length) return '还没有文件夹'; const d=ds[0]; d.star=!d.star; fmSave();
+    return '✓ '+(d.star?'已收藏 ':'已取消收藏 ')+d.name; },
+  newTxt(){ const name=fmUnique('新建文本.txt'); fmPut({name:name,type:'txt',size:0,at:Date.now(),text:true,data:'',folder:fmReal()});
+    return '✓ 已新建 '+name+' 到 '+FM.cur; },
+  async del(){ const f=(GBT.files||[]).find(x=>(x.folder||'/')===FM.cur);
+    return f?await fmDel(f.name):'当前目录没有文件'; },
+  async restore(){ return await fmRestore(); },
+  emptyTrash(){ const n=FM.trash.length; FM.trash=[]; fmSave(); const w=$('dw_files'); if(w) renderWinBody(w,'files'); return '已清空回收站（'+n+' 项）'; },
+  sort(k){ FM.sort=k||'name'; fmSave(); const w=$('dw_files'); if(w) renderWinBody(w,'files'); return '排序已切换为 '+FM.sort; },
+  view(){ FM.view=FM.view==='grid'?'list':'grid'; fmSave(); const w=$('dw_files'); if(w) renderWinBody(w,'files'); return '视图：'+FM.view; },
+  hidden(){ FM.hidden=!FM.hidden; fmSave(); return '隐藏文件已'+(FM.hidden?'隐藏':'显示'); },
+  stats(){ const fs=GBT.files||[], b=fs.reduce((n,f)=>n+(f.size||0),0);
+    return fs.length+' 个文件 · '+fmDirs().length+' 个文件夹 · '+fmSize(b)+' · 回收站 '+FM.trash.length+' 项'; },
+  trash(){ FM.cur='__trash__'; const w=$('dw_files'); if(w) renderWinBody(w,'files'); else openWin('files');
+    return '已打开回收站，'+FM.trash.length+' 项'; },
+  star(){ FM.cur='__star__'; const w=$('dw_files'); if(w) renderWinBody(w,'files'); else openWin('files');
+    return '已打开收藏夹，'+FM.star.length+' 个星标'; },
+  recent(){ FM.cur='__recent__'; const w=$('dw_files'); if(w) renderWinBody(w,'files'); else openWin('files'); return '已打开最近文件'; },
+  root(){ FM.cur='/'; const w=$('dw_files'); if(w) renderWinBody(w,'files'); else openWin('files'); return '已回到此电脑'; },
+  search(){ FM.q=''; openWin('files'); return '文件管理器已打开，可在搜索框查找'; },
+  export(){ const lines=FM.folders.map(f=>f.path).concat((GBT.files||[]).map(f=>(f.folder||'/')+'/'+f.name));
+    gbtDownload('文件清单.txt',lines.join('\n'),'text/plain;charset=utf-8'); return '已导出 '+lines.length+' 行清单'; },
+  async copyFirst(){ const f=(GBT.files||[])[0]; if(!f) return '还没有文件';
+    FM.clip={mode:'copy',names:[f.name]}; return '已复制 '+f.name+'，到目标目录点粘贴'; },
+  async paste(){ return await fmPaste(); },
+  async moveFirst(){ const f=(GBT.files||[])[0], d=fmDirs()[0]; if(!f||!d) return '需要至少一个文件和一个文件夹';
+    return await fmSetFolder(f.name,d.path); },
+  async renameFirst(){ const f=(GBT.files||[])[0]; if(!f) return '还没有文件';
+    return await fmRename(f.name,'重命名_'+f.name); },
+  starFirst(){ const f=(GBT.files||[])[0]; if(!f) return '还没有文件';
+    const i=FM.star.indexOf(f.name); i>-1?FM.star.splice(i,1):FM.star.push(f.name); fmSave();
+    return (i>-1?'已取消收藏 ':'已收藏 ')+f.name; },
+  async propFirst(){ const f=(GBT.files||[])[0]; if(!f) return '还没有文件';
+    const r=await GBTFS.get(f.name); sysNotify('文件属性',r.name+' · '+fmSize(r.size||0)+' · '+(r.type||'文件'));
+    return r.name+' · '+fmSize(r.size||0); },
+  async pack(){ const recs=[]; for(const f of (GBT.files||[]).slice(0,20)){ const r=await GBTFS.get(f.name); if(r) recs.push(r); }
+    gbtDownload('GPT-ALL-文件包.json',JSON.stringify({type:'gbpack',folders:FM.folders,files:recs},null,2),'application/json;charset=utf-8');
+    return '已打包 '+recs.length+' 个文件'; },
+  async importPack(text){ let p; try{ p=JSON.parse(text); }catch(e){ return '不是有效的文件包'; }
+    let n=0; for(const r of (p.files||[])){ await GBTFS.put(Object.assign({},r,{name:fmUnique(r.name)})); n++; }
+    (p.folders||[]).forEach(f=>{ if(!FM.folders.some(x=>x.path===f.path)) FM.folders.push(f); });
+    fmSave(); await gbtRefreshFiles(); return '✓ 已导入文件包：'+n+' 个文件'; },
+  count(){ return (GBT.files||[]).length+' 个文件 / '+fmDirs().length+' 个文件夹 / '+FM.trash.length+' 回收站项'; }
+};
+/* 接管「文件」入口，让原来的文件窗口升级成真实文件管理器 */
+gbtFilesWin=function(b){ return gbtFileMgrWin(b); };
+SYS_APPS.files={name:'文件管理器',icon:'📁'};
+GBT_SYS.files={name:'文件管理器',icon:'📁'};
+WIN_APPS.files={name:'文件管理器',icon:'📁'};
+gbtRegisterApps();
+
+/* ==========================================================
+   设备形态与风格 · 同一台虚拟机可以变成不同设备的样子
+   手机 / 平板 / 折叠屏 / 笔记本 / 桌面 / 电视 / 车机 / 手表
+   + 10 套视觉风格（玻璃、纸质、霓虹、赛博、复古、极简…）
+   ========================================================== */
+const GBX_FORMS=[
+ {id:'desktop',name:'桌面电脑',icon:'🖥',desc:'宽屏窗口、任务栏置底、可拖动多窗口',accent:'#7c3aed'},
+ {id:'phone',name:'智能手机',icon:'📱',desc:'竖长屏、刘海状态栏、底部三键导航',accent:'#34d399'},
+ {id:'tablet',name:'平板电脑',icon:'▭',desc:'方正大屏、居中 Dock、适合分屏',accent:'#60a5fa'},
+ {id:'fold',name:'折叠屏',icon:'⧉',desc:'窄长双屏、中间折痕、可展开',accent:'#a78bfa'},
+ {id:'laptop',name:'笔记本',icon:'💻',desc:'16:10 屏、紧凑任务栏',accent:'#22d3ee'},
+ {id:'tv',name:'智能电视',icon:'📺',desc:'超大图标、遥控器式大按钮',accent:'#f87171'},
+ {id:'car',name:'车机中控',icon:'🚗',desc:'横屏大按钮、驾驶模式简化界面',accent:'#fb923c'},
+ {id:'watch',name:'智能手表',icon:'⌚',desc:'小方表盘、圆形图标、极简卡片',accent:'#f472b6'}
+];
+const GBX_STYLES=[
+ {id:'default',name:'原生',icon:'◈',accent:'#7c3aed',wall:'linear-gradient(135deg,#1e1b4b,#4c1d95 55%,#0f172a)',radius:14},
+ {id:'glass',name:'毛玻璃',icon:'🪟',accent:'#38bdf8',wall:'linear-gradient(135deg,#0ea5e9,#6366f1 50%,#ec4899)',radius:22},
+ {id:'paper',name:'纸质',icon:'📜',accent:'#a16207',wall:'linear-gradient(135deg,#fef3c7,#fde68a 60%,#fcd34d)',radius:6},
+ {id:'neon',name:'霓虹',icon:'💡',accent:'#f472b6',wall:'radial-gradient(circle at 30% 20%,#701a75,#0f172a 60%)',radius:18},
+ {id:'cyber',name:'赛博',icon:'🛸',accent:'#22d3ee',wall:'linear-gradient(160deg,#020617,#0e7490 70%,#0891b2)',radius:2},
+ {id:'retro',name:'复古像素',icon:'👾',accent:'#16a34a',wall:'linear-gradient(135deg,#052e16,#14532d 60%,#1f2937)',radius:0},
+ {id:'minimal',name:'极简',icon:'⚪',accent:'#334155',wall:'#f8fafc',radius:10},
+ {id:'ocean',name:'深海',icon:'🌊',accent:'#0ea5e9',wall:'linear-gradient(180deg,#0c4a6e,#0284c7 60%,#0369a1)',radius:20},
+ {id:'sakura',name:'樱花粉',icon:'🌸',accent:'#ec4899',wall:'linear-gradient(135deg,#fdf2f8,#fbcfe8 60%,#f9a8d4)',radius:24},
+ {id:'gold',name:'黑金',icon:'🏆',accent:'#eab308',wall:'linear-gradient(135deg,#0a0a0a,#1c1917 60%,#422006)',radius:8}
+];
+const GBX_SKINS=[
+ {id:'gbtallui',name:'GPT ALL OS',icon:'◈'},{id:'harmony',name:'鸿蒙 HarmonyOS',icon:'🔷'},
+ {id:'hyperos',name:'小米 HyperOS',icon:'🟠'},{id:'win11',name:'Windows 11',icon:'🪟'},
+ {id:'macos',name:'macOS',icon:'🍎'},{id:'android',name:'原生 Android',icon:'🤖'},
+ {id:'win95',name:'Windows 95',icon:'🖼'},{id:'ios',name:'iOS 风格',icon:'🍏'}
+];
+function gbDevice(){ return D.get('gbt_device','desktop'); }
+function gbStyle(){ return GBT.cfg.gstyle||'default'; }
+function gbApplyDevice(){
+  const d=$('desk'); if(!d) return;
+  const f=gbDevice(), s=GBX_STYLES.find(x=>x.id===gbStyle())||GBX_STYLES[0];
+  d.dataset.form=f; d.dataset.device=f; d.dataset.gstyle=s.id;
+  if(GBT.cfg.gstyle){ d.style.setProperty('--gAccent',s.accent); d.style.setProperty('--gWall',s.wall);
+    d.style.setProperty('--gRadius',s.radius+'px'); }
+  const nav=$('phoneNav'); if(nav) nav.style.display=(f==='phone'||f==='fold')?'flex':'none';
+}
+const _gbFormsPrevUI=gbtApplyUI;
+gbtApplyUI=function(){ _gbFormsPrevUI(); gbApplyDevice(); };
+function gbSetForm(id){
+  const f=GBX_FORMS.find(x=>x.id===id); if(!f) return '未知设备形态';
+  D.set('gbt_device',id); GBT.cfg.form=id;
+  if(id==='phone'||id==='fold') GBT.cfg.skin=GBT.cfg.skin||'harmony';
+  gbtSaveCfg(); gbtApplyUI();
+  sysNotify('设备形态','已切换为 '+f.name+' · '+f.desc);
+  return '✓ 已切换为 '+f.icon+' '+f.name;
+}
+function gbSetStyle(id){
+  const s=GBX_STYLES.find(x=>x.id===id); if(!s) return '未知风格';
+  GBT.cfg.gstyle=id; if(id!=='default'){ GBT.cfg.accent=s.accent; GBT.cfg.wall=s.wall; GBT.cfg.radius=s.radius; }
+  gbtSaveCfg(); gbtApplyUI(); sysNotify('视觉风格','已应用「'+s.name+'」');
+  return '✓ 已应用 '+s.icon+' '+s.name+' 风格';
+}
+function gbSetSkin(id){
+  const s=GBX_SKINS.find(x=>x.id===id); if(!s) return '未知机型皮肤';
+  GBT.cfg.skin=id; gbtSaveCfg(); gbtApplyUI(); sysNotify('机型皮肤','已切换为 '+s.name);
+  return '✓ 已切换 '+s.icon+' '+s.name;
+}
+function gbDeviceInfo(){
+  const f=GBX_FORMS.find(x=>x.id===gbDevice())||GBX_FORMS[0], s=GBX_STYLES.find(x=>x.id===gbStyle())||GBX_STYLES[0];
+  return f.name+' · '+s.name+'风格 · '+(GBT.cfg.skin||'gbtallui')+' 皮肤';
+}
+/* 系统应用：设备风格中心 */
+SYS_WIN.devstyle=function(b){
+  const draw=()=>{
+    const f=gbDevice(), st=gbStyle(), sk=GBT.cfg.skin||'gbtallui';
+    b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🎨 设备风格中心</b>'+
+      '<div class="gbt-hint">同一台虚拟机可以变成不同设备与不同视觉风格；切换后桌面尺寸、任务栏、图标、圆角、壁纸、状态栏都真实改变，并保存进系统配置。当前：<b>'+gbtEsc(gbDeviceInfo())+'</b></div></div>'+
+      '<div class="gbt-sec"><b>设备形态</b><div class="gb-cards">'+GBX_FORMS.map(x=>
+        '<div class="gb-card'+(x.id===f?' on':'')+'" data-df="'+x.id+'"><span>'+x.icon+'</span><div><b>'+gbtEsc(x.name)+'</b><small>'+gbtEsc(x.desc)+'</small></div></div>').join('')+'</div></div>'+
+      '<div class="gbt-sec"><b>视觉风格</b><div class="gb-cards">'+GBX_STYLES.map(x=>
+        '<div class="gb-card'+(x.id===st?' on':'')+'" data-ds="'+x.id+'" style="--cc:'+x.accent+'"><span>'+x.icon+'</span><div><b>'+gbtEsc(x.name)+'</b><small>主题色 '+x.accent+' · 圆角 '+x.radius+'px</small></div></div>').join('')+'</div></div>'+
+      '<div class="gbt-sec"><b>机型皮肤</b><div class="gb-cards">'+GBX_SKINS.map(x=>
+        '<div class="gb-card'+(x.id===sk?' on':'')+'" data-dk="'+x.id+'"><span>'+x.icon+'</span><div><b>'+gbtEsc(x.name)+'</b><small>刷机皮肤 / 窗口与图标样式</small></div></div>').join('')+'</div></div>'+
+      '<div class="gbt-sec"><div class="gbt-row"><button id="dvDefault" class="gp">↺ 恢复桌面默认</button>'+
+        '<button id="dvRandom">🎲 随机换一套</button><button id="dvInfo">ⓘ 设备信息</button></div></div></div>';
+    b.querySelectorAll('[data-df]').forEach(x=>x.onclick=()=>{ toast(gbSetForm(x.dataset.df)); draw(); });
+    b.querySelectorAll('[data-ds]').forEach(x=>x.onclick=()=>{ toast(gbSetStyle(x.dataset.ds)); draw(); });
+    b.querySelectorAll('[data-dk]').forEach(x=>x.onclick=()=>{ toast(gbSetSkin(x.dataset.dk)); draw(); });
+    $('dvDefault').onclick=()=>{ toast(gbSetForm('desktop')+' / '+gbSetStyle('default')); draw(); };
+    $('dvRandom').onclick=()=>{ const a=GBX_FORMS[Math.floor(Math.random()*GBX_FORMS.length)],
+      s=GBX_STYLES[Math.floor(Math.random()*GBX_STYLES.length)];
+      toast(gbSetForm(a.id)+' / '+gbSetStyle(s.id)); draw(); };
+    $('dvInfo').onclick=()=>openWin('devices');
+  };
+  draw();
+};
+SYS_APPS.devstyle={name:'设备风格中心',icon:'🎨'};
+GBT_SYS.devstyle={name:'设备风格中心',icon:'🎨'};
+WIN_APPS.devstyle={name:'设备风格中心',icon:'🎨'};
+gbtRegisterApps(); gbApplyDevice();
+
+/* ==========================================================
+   系统增强包：游戏运行时可插拔 + 150+ 真实可执行功能 + 新小程序
+   全部基于已有内核（文件管理器 / 设备风格 / 窗口 / 网络 / 应用 / 游戏）
+   ========================================================== */
+FEAT_CATS.push('文件管理','设备风格','游戏与娱乐','网络与连接','安全与隐私','多媒体','开发者','系统增强','效率工具');
+
+/* ---------- 游戏运行时：可以直接插进虚拟机 / 从虚拟机拔掉 ---------- */
+const GBX_RUNTIME={
+  ids:D.get('gbt_runtime_apps',[]),
+  get on(){ return this.ids.length>0&&this.ids.every(id=>!!gbtApp(id)); }
+};
+function gbRuntimeSave(){ D.set('gbt_runtime_apps',GBX_RUNTIME.ids); }
+function gbRuntimeInstall(){
+  const before=GBX_RUNTIME.ids.filter(id=>!!gbtApp(id));
+  const add=[];
+  GB_GAMES.forEach(g=>{
+    if(before.some(id=>{ const a=gbtApp(id); return a&&a.name===g.name; })) return;
+    const ok=gbtInstall({type:'apk',name:g.name,icon:g.icon,version:'1.0',package:'runtime.'+g.id,
+      mode:'game',orient:g.orient,html:g.html,css:g.css,js:g.js},'游戏运行时');
+    if(ok) add.push(GBT.apps[GBT.apps.length-1].id);
+  });
+  GBX_RUNTIME.ids=before.concat(add); gbRuntimeSave();
+  const c=GBT.cfg;
+  ['gamecenter','gbruntime'].forEach(id=>{ if(c.home.indexOf(id)<0){ c.home.push(id); SYS.iconPos[id]=sysFreeSlot(id); }
+    if(c.dock.indexOf(id)<0) c.dock.push(id); });
+  gbtSaveCfg(); sysIconSave(); gbtRegisterApps(); gbtApplyUI(); renderTaskbar();
+  sysNotify('游戏运行时','已插入虚拟机：'+add.length+' 个游戏包 + 游戏中心 + 运行时面板');
+  return '✓ 已插入游戏运行时：新增 '+add.length+' 个真实应用包（共 '+GBX_RUNTIME.ids.length+' 个），桌面/任务栏已就位';
+}
+function gbRuntimeRemove(){
+  const ids=GBX_RUNTIME.ids.slice(); let n=0;
+  ids.forEach(id=>{ if(gbtApp(id)){ gbtUninstall(id); n++; } });
+  GBX_RUNTIME.ids=[]; gbRuntimeSave();
+  sysNotify('游戏运行时','已从虚拟机移除 '+n+' 个游戏包');
+  return '✓ 已拔出 '+n+' 个游戏包（游戏中心与内置游戏入口仍可直开）';
+}
+function gbRuntimeStats(){
+  let keys=0; try{ for(let i=0;i<localStorage.length;i++){ if(/^gbg_/.test(localStorage.key(i))) keys++; } }catch(e){}
+  return '运行时组件 '+(GBX_RUNTIME.on?'已插入':'未插入')+' · 游戏包 '+GBX_RUNTIME.ids.length+
+    ' 个 · 内置游戏 '+GB_GAMES.length+' 个 · 存档 '+keys+' 条';
+}
+function gbRuntimeClearSaves(){
+  let n=0; try{ const ks=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^gbg_/.test(k)) ks.push(k); }
+    ks.forEach(k=>localStorage.removeItem(k)); n=ks.length; }catch(e){}
+  return '已清空 '+n+' 条游戏存档';
+}
+SYS_WIN.gbruntime=function(b){
+  const draw=()=>{
+    b.innerHTML='<div class="gbt-set"><div class="gbt-sec"><b>🎮 游戏运行时 · 可直接插进虚拟机</b>'+
+      '<div class="gbt-hint">点「插入」会把游戏运行时做成真正的 .gbapk 应用包装进这台系统：桌面出图标、应用管理里可卸载、任务栏可固定、每个应用打开就是手机式游戏画面（不是代码）。'+
+      '当前：<b>'+gbtEsc(gbRuntimeStats())+'</b></div>'+
+      '<div class="gbt-row"><button id="rtIn" class="gp">⚡ 一键插入虚拟机</button>'+
+        '<button id="rtOut">⏏ 拔出运行时</button><button id="rtCenter">🎮 游戏中心</button>'+
+        '<button id="rtClr">🧹 清空游戏存档</button><button id="rtExp">⬇ 导出运行时包</button></div></div>'+
+      '<div class="gbt-sec"><b>运行时组件</b><div class="gb-cards">'+
+        [['手机外壳','📱','状态栏 / 刘海 / 三键导航 / 横竖屏 / 沉浸全屏'],
+         ['虚拟手柄','🕹','D-Pad + A/B，postMessage 派发真实键盘事件'],
+         ['应用桥 GBTSYS','🔌','通知 / 剪贴板 / 震动 / 存档 / 打开应用'],
+         ['Canvas 渲染','🖼','JS 真实执行，画面实时绘制'],
+         ['存档系统','💾','localStorage 保存最高分与进度'],
+         ['包格式','📦','.gbapk / .gbrom / .gbui / .html / .js']].map(x=>
+          '<div class="gb-card"><span>'+x[1]+'</span><div><b>'+x[0]+'</b><small>'+x[2]+'</small></div></div>').join('')+'</div></div>'+
+      '<div class="gbt-sec"><b>游戏包（插入后就是系统里的真实应用）</b><div class="tm-list">'+
+        GB_GAMES.map(g=>{ const a=GBT.apps.find(x=>x.name===g.name&&x.package==='runtime.'+g.id);
+          return '<div class="tm-row"><span>'+g.icon+'</span><b>'+gbtEsc(g.name)+'</b><small>'+gbtEsc(g.desc)+'</small>'+
+            '<button data-rg="'+g.id+'">▶ 运行</button><button data-ri="'+g.id+'">'+(a?'✓ 已插入':'⚡ 插入')+'</button>'+
+            (a?'<button data-rp="'+gbtEsc(a.id)+'">★ 任务栏</button><button data-rd="'+gbtEsc(a.id)+'">▣ 桌面</button>':'')+'</div>'; }).join('')+
+      '</div></div></div>';
+    $('rtIn').onclick=()=>{ toast(gbRuntimeInstall()); draw(); };
+    $('rtOut').onclick=()=>{ toast(gbRuntimeRemove()); draw(); };
+    $('rtCenter').onclick=()=>openWin('gamecenter');
+    $('rtClr').onclick=()=>toast(gbRuntimeClearSaves());
+    $('rtExp').onclick=()=>{ gbtDownload('GPT-ALL-游戏运行时.json',JSON.stringify({type:'gbpack',name:'游戏运行时',
+      games:GB_GAMES.map(g=>({type:'apk',name:g.name,icon:g.icon,mode:'game',orient:g.orient,html:g.html,css:g.css,js:g.js}))},null,2),
+      'application/json;charset=utf-8'); toast('已导出运行时包（含 '+GB_GAMES.length+' 个游戏）'); };
+    b.querySelectorAll('[data-rg]').forEach(x=>x.onclick=()=>openWin(x.dataset.rg));
+    b.querySelectorAll('[data-ri]').forEach(x=>x.onclick=()=>{
+      const g=GB_GAMES.find(y=>y.id===x.dataset.ri);
+      const ok=gbtInstall({type:'apk',name:g.name,icon:g.icon,version:'1.0',package:'runtime.'+g.id,
+        mode:'game',orient:g.orient,html:g.html,css:g.css,js:g.js},'游戏运行时');
+      if(ok){ GBX_RUNTIME.ids.push(GBT.apps[GBT.apps.length-1].id); gbRuntimeSave(); }
+      toast(ok?'✓ 已插入 '+g.name:'插入失败'); draw(); });
+    b.querySelectorAll('[data-rp]').forEach(x=>x.onclick=()=>{ const c=GBT.cfg.dock,i=c.dock.indexOf(x.dataset.rp);
+      i>-1?c.dock.splice(i,1):c.dock.push(x.dataset.rp); gbtSaveCfg(); renderTaskbar(); toast('任务栏已更新'); });
+    b.querySelectorAll('[data-rd]').forEach(x=>x.onclick=()=>{ const c=GBT.cfg.home,i=c.home.indexOf(x.dataset.rd);
+      if(i>-1){ c.home.splice(i,1); delete SYS.iconPos[x.dataset.rd]; } else { c.home.push(x.dataset.rd); SYS.iconPos[x.dataset.rd]=sysFreeSlot(x.dataset.rd); }
+      sysIconSave(); gbtSaveCfg(); gbtApplyUI(); toast('桌面已更新'); });
+  };
+  draw();
+};
+SYS_APPS.gbruntime={name:'游戏运行时',icon:'🎮'};
+GBT_SYS.gbruntime={name:'游戏运行时',icon:'🎮'};
+WIN_APPS.gbruntime={name:'游戏运行时',icon:'🎮'};
+gbtRegisterApps();
+
+/* ---------- 新交互小程序（真实可用，进功能中心与下载中心） ---------- */
+const GBX_TOOLS=[
+ ['stopwatch','秒表','⏱','效率工具','<div class="tl"><button id="s">▶ 开始</button><button id="r">↺ 归零</button></div><div class="o big" id="o">0.00 s</div>',
+  'var t=0,iv=null,st=0;function f(){document.getElementById("o").textContent=(t/1000).toFixed(2)+" s"}document.getElementById("s").onclick=()=>{if(iv){clearInterval(iv);iv=null;document.getElementById("s").textContent="▶ 继续"}else{st=Date.now()-t;iv=setInterval(()=>{t=Date.now()-st;f()},30);document.getElementById("s").textContent="⏸ 暂停"}};document.getElementById("r").onclick=()=>{t=0;st=Date.now();f()};'],
+ ['pomodoro','番茄钟','🍅','效率工具','<div class="tl"><button id="s">▶ 25 分钟</button><button id="r">↺ 重置</button></div><div class="o big" id="o">25:00</div>',
+  'var left=1500,iv=null;function f(){var m=Math.floor(left/60),s=left%60;document.getElementById("o").textContent=("0"+m).slice(-2)+":"+("0"+s).slice(-2)}document.getElementById("s").onclick=()=>{if(iv){clearInterval(iv);iv=null;document.getElementById("s").textContent="▶ 继续"}else{iv=setInterval(()=>{if(--left<=0){clearInterval(iv);iv=null;if(window.GBTSYS)GBTSYS.notify("番茄钟","时间到，休息一下")}f()},1000);document.getElementById("s").textContent="⏸ 暂停"}};document.getElementById("r").onclick=()=>{left=1500;f()};f();'],
+ ['randomnum','随机数','🎲','小工具','<div class="tl">从<input id="a" type="number" value="1" style="width:70px;flex:0 0 auto">到<input id="b" type="number" value="100" style="width:70px;flex:0 0 auto"><button id="g">抽取</button></div><div class="o big" id="o">—</div>',
+  'document.getElementById("g").onclick=()=>{var a=+document.getElementById("a").value,b=+document.getElementById("b").value;document.getElementById("o").textContent=Math.floor(Math.random()*(b-a+1))+a};document.getElementById("g").click();'],
+ ['pwdgen','密码生成','🔑','小工具','<div class="tl">长度<input id="n" type="number" value="16" style="width:60px;flex:0 0 auto"><button id="g">生成</button><button id="c">复制</button></div><div class="o" id="o"></div>',
+  'var C="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*";function go(){var n=+document.getElementById("n").value||16,a=new Uint32Array(n);crypto.getRandomValues(a);var s=Array.from(a,x=>C[x%C.length]).join("");document.getElementById("o").textContent=s;return s}document.getElementById("g").onclick=go;document.getElementById("c").onclick=()=>{if(window.GBTSYS)GBTSYS.clip(go())};go();'],
+ ['picker','取色器','🎨','小工具','<div class="tl"><input id="c" type="color" value="#7c3aed"><button id="g">应用到系统</button></div><div class="o" id="o"></div>',
+  'function f(){var v=document.getElementById("c").value;document.getElementById("o").innerHTML="<b style=\'font-size:20px;color:"+v+"\'>"+v+"</b><div style=\'height:36px;border-radius:8px;background:"+v+"\'></div>"}document.getElementById("c").oninput=f;document.getElementById("g").onclick=()=>{if(window.GBTSYS)GBTSYS.notify("取色器","把主题色改成 "+document.getElementById("c").value);parent.postMessage({gbt:"sys",act:"open",id:"settings"},"*")};f();'],
+ ['unit','单位换算','📐','效率工具','<div class="tl"><input id="v" type="number" value="1" style="width:90px;flex:0 0 auto"><select id="u"><option value="km-mi">公里 → 英里</option><option value="kg-lb">公斤 → 磅</option><option value="c-f">摄氏 → 华氏</option><option value="m-ft">米 → 英尺</option><option value="cny-usd">人民币 → 美元(约)</option></select></div><div class="o big" id="o"></div>',
+  'var T={"km-mi":.621371,"kg-lb":2.20462,"m-ft":3.28084,"cny-usd":.14};function go(){var v=+document.getElementById("v").value,k=document.getElementById("u").value,r=k==="c-f"?v*9/5+32:v*T[k];document.getElementById("o").textContent=Number(r.toFixed(3))}document.getElementById("v").oninput=go;document.getElementById("u").onchange=go;go();'],
+ ['timestamp','时间戳','🕒','开发者','<div class="tl"><button id="n">现在</button><button id="c">复制</button></div><div class="o" id="o"></div>',
+  'function go(){var d=new Date(),s=d.toLocaleString("zh-CN")+"\\nUnix 秒 "+Math.floor(d.getTime()/1000)+"\\n毫秒 "+d.getTime()+"\\nISO "+d.toISOString();document.getElementById("o").textContent=s;return s}document.getElementById("n").onclick=go;document.getElementById("c").onclick=()=>{if(window.GBTSYS)GBTSYS.clip(String(Math.floor(Date.now()/1000)))};go();'],
+ ['base','进制转换','🔢','开发者','<div class="tl"><input id="v" value="255"><select id="b"><option value="2">二进制</option><option value="8">八进制</option><option value="16">十六进制</option></select></div><div class="o" id="o"></div>',
+  'function go(){var n=parseInt(document.getElementById("v").value,10)||0,b=+document.getElementById("b").value;document.getElementById("o").textContent="十进制 "+n+"\\n"+b+" 进制 "+n.toString(b).toUpperCase()+"\\n二进制 "+n.toString(2)+"\\n十六进制 0x"+n.toString(16).toUpperCase()}document.getElementById("v").oninput=go;document.getElementById("b").onchange=go;go();'],
+ ['textstat','文本统计','📊','效率工具','<textarea id="t" style="min-height:100px">GPT ALL OS 是一台真实可运行的系统</textarea><div class="o" id="o"></div>',
+  'function go(){var s=document.getElementById("t").value,c=s.replace(/\\s/g,""),w=(s.match(/[A-Za-z0-9]+/g)||[]).length,h=(s.match(/[\\u4e00-\\u9fa5]/g)||[]).length;document.getElementById("o").textContent="字符 "+s.length+" · 非空白 "+c.length+" · 英文词 "+w+" · 汉字 "+h+" · 行 "+s.split("\\n").length}document.getElementById("t").oninput=go;go();'],
+ ['bmi','BMI 计算','⚖','小工具','<div class="tl">身高<input id="h" type="number" value="170" style="width:70px;flex:0 0 auto">cm 体重<input id="w" type="number" value="62" style="width:70px;flex:0 0 auto">kg</div><div class="o big" id="o"></div>',
+  'function go(){var h=+document.getElementById("h").value/100,w=+document.getElementById("w").value,b=w/(h*h),s=b<18.5?"偏瘦":b<24?"正常":b<28?"偏重":"肥胖";document.getElementById("o").textContent=b.toFixed(1)+" · "+s}document.getElementById("h").oninput=go;document.getElementById("w").oninput=go;go();'],
+ ['dice','骰子与抽签','🎯','小游戏','<div class="tl"><button id="g">🎲 掷骰子</button><button id="p">🥢 抽签</button></div><div class="o big" id="o">—</div>',
+  'var S=["大吉","中吉","小吉","吉","末吉","凶"];document.getElementById("g").onclick=()=>document.getElementById("o").textContent="⚄ ".repeat(1)+Math.ceil(Math.random()*6)+" 点";document.getElementById("p").onclick=()=>document.getElementById("o").textContent=S[Math.floor(Math.random()*S.length)];'],
+ ['paint','画板','🖌','小游戏','<div class="tl"><input id="c" type="color" value="#7c3aed" style="width:46px;flex:0 0 auto"><button id="cl">清空</button><span class="muted">按住拖动绘制</span></div><canvas id="v" width="320" height="220" style="width:100%;height:220px;background:#fff;border:1px solid #e2e8f0;border-radius:9px;touch-action:none"></canvas>',
+  'var v=document.getElementById("v"),x=v.getContext("2d"),on=false;x.lineWidth=4;x.lineCap="round";function pos(e){var r=v.getBoundingClientRect();return [(e.clientX-r.left)*v.width/r.width,(e.clientY-r.top)*v.height/r.height]}v.onpointerdown=e=>{on=true;var p=pos(e);x.beginPath();x.moveTo(p[0],p[1]);x.strokeStyle=document.getElementById("c").value};v.onpointermove=e=>{if(!on)return;var p=pos(e);x.lineTo(p[0],p[1]);x.stroke()};v.onpointerup=()=>on=false;document.getElementById("cl").onclick=()=>x.clearRect(0,0,v.width,v.height);'],
+ ['piano','迷你钢琴','🎹','小游戏','<div class="tl"><span class="muted">点琴键发声 · Web Audio 真实合成</span></div><div id="k" style="display:flex;gap:4px"></div><div class="o" id="o">C D E F G A B C</div>',
+  'var N=[261.63,293.66,329.63,349.23,392,440,493.88,523.25],L=["C","D","E","F","G","A","B","C"],k=document.getElementById("k");k.innerHTML=L.map((s,i)=>"<button data-i=\'"+i+"\' style=\'flex:1;height:80px;background:"+(i%2?"#e0e7ff":"#fff")+";border:1px solid #cbd5e1;border-radius:0 0 8px 8px;font-size:12px\'>"+s+"</button>").join("");var ac=null;k.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=N[+b.dataset.i];o.type="sine";o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.2,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.5);o.start();o.stop(ac.currentTime+.5);document.getElementById("o").textContent="♪ "+L[+b.dataset.i]+" "+N[+b.dataset.i]+" Hz"}catch(e){document.getElementById("o").textContent=e.message}});'],
+ ['memory','记忆翻牌','🧠','小游戏','<div class="tl"><button id="r">↺ 重开</button><b id="s">0 步</b></div><div id="g" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>',
+  'var E=["🍎","🍋","🍇","🍉","🍒","🥝","🍑","🥥"],D=E.concat(E).sort(()=>Math.random()-.5),O=[],step=0,lock=false,g=document.getElementById("g");function draw(){g.innerHTML=D.map((v,i)=>"<button data-i=\'"+i+"\' style=\'height:56px;font-size:24px\'>"+(O.indexOf(i)>-1||D[i]===""?"":v==="?"?"":(O.indexOf(i)>-1?v:"❓"))+"</button>").join("");g.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>pick(+b.dataset.i));document.getElementById("s").textContent=step+" 步"}function pick(i){if(lock||O.indexOf(i)>-1||D[i]==="")return;O.push(i);if(O.length===2){step++;lock=true;setTimeout(()=>{var a=O[0],b=O[1];if(D[a]===D[b]){D[a]=D[b]=""}O=[];lock=false;draw()},600)}draw()}document.getElementById("r").onclick=()=>{D=E.concat(E).sort(()=>Math.random()-.5);O=[];step=0;lock=false;draw()};draw();'],
+ ['calendar','月历','🗓','效率工具','<div class="tl"><button id="p">‹</button><b id="m"></b><button id="n">›</button></div><div id="g" style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:12px"></div>',
+  'var d=new Date();function f(){var y=d.getFullYear(),m=d.getMonth(),t=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate(),td=new Date();document.getElementById("m").textContent=y+" 年 "+(m+1)+" 月";var h=["日","一","二","三","四","五","六"].map(x=>"<b>"+x+"</b>").join("");for(var i=0;i<t;i++)h+="<span></span>";for(var k=1;k<=last;k++)h+="<span style=\'padding:5px;border-radius:6px;background:"+(td.getFullYear()===y&&td.getMonth()===m&&td.getDate()===k?"#7c3aed;color:#fff":"")+"\'>"+k+"</span>";document.getElementById("g").innerHTML=h}document.getElementById("p").onclick=()=>{d.setMonth(d.getMonth()-1);f()};document.getElementById("n").onclick=()=>{d.setMonth(d.getMonth()+1);f()};f();']
+];
+GBX_TOOLS.forEach(t=>{ tool(t[0],t[1],t[2],t[3],t[4],t[5]);
+  feat('xt_'+t[0],t[1],t[2],t[3]==='小游戏'?'小游戏':(t[3]==='开发者'?'开发者':'效率工具'),null,
+    {id:t[0],name:t[1],icon:t[2],cat:t[3],h:t[4],j:t[5]}); });
+/* 商店里也能真实安装这些小程序与内置游戏 */
+const _gbxPrevStore=featStoreWin;
+featStoreWin=function(b){
+  _gbxPrevStore(b);
+  const sec=document.createElement('div'); sec.className='gbt-sec'; sec.style.padding='12px';
+  sec.innerHTML='<b>🎮 游戏运行时 · 从商店安装真实游戏</b><div class="fc-grid" style="margin-top:8px">'+
+    GB_GAMES.map(g=>'<div class="fc-item"><span>'+g.icon+'</span><div><b>'+gbtEsc(g.name)+'</b><small>手机游戏 · 真实运行</small></div>'+
+      '<div class="fc-b"><button data-gi="'+g.id+'" class="gp">⬇ 安装</button></div></div>').join('')+'</div>'+
+    '<div class="gbt-hint">安装后是系统里的真实 .gbapk 应用：桌面有图标、打开就是手机式游戏画面、可卸载可导出。'+
+    '也可以到「游戏运行时」一键插入全部。</div>';
+  b.appendChild(sec);
+  sec.querySelectorAll('[data-gi]').forEach(x=>x.onclick=()=>{
+    const g=GB_GAMES.find(y=>y.id===x.dataset.gi);
+    const ok=gbtInstall({type:'apk',name:g.name,icon:g.icon,version:'1.0',package:'runtime.'+g.id,
+      mode:'game',orient:g.orient,html:g.html,css:g.css,js:g.js},'应用商店');
+    if(ok&&GBX_RUNTIME.ids.indexOf(GBT.apps[GBT.apps.length-1].id)<0){ GBX_RUNTIME.ids.push(GBT.apps[GBT.apps.length-1].id); gbRuntimeSave(); }
+    toast(ok?'✓ 已安装 '+g.name:'安装失败'); x.textContent='✓ 已安装'; x.disabled=true;
+  });
+};
+
+/* ---------- 150+ 真实功能：结构化注册 ---------- */
+const GBX_ACTS=[];
+function xf(id,name,icon,cat,run){ GBX_ACTS.push(['x_'+id,name,icon,cat,run]); }
+const openX=(id,msg)=>()=>{ openWin(id); return msg||'已打开 '+(gbtAppMeta(id)||{}).name; };
+/* 文件管理 35 项 */
+xf('fmopen','打开文件管理器','📁','文件管理',openX('files','已打开文件管理器（可新建文件夹）'));
+['文档','图片','视频','音乐','下载','应用','游戏','备份','工作','学习'].forEach((n,i)=>
+  xf('fmk'+i,'新建文件夹 · '+n,'📂','文件管理',()=>FM_API.mkdir(n)));
+xf('fmkdeep','一键建常用文件夹','🗂','文件管理',()=>FM_API.mkdirDeep());
+xf('fmrmdir','删除最近文件夹','🗑','文件管理',()=>FM_API.rmdir());
+xf('fmcolor','文件夹换个颜色','🎨','文件管理',()=>FM_API.color());
+xf('fmstardir','收藏文件夹','★','文件管理',()=>FM_API.starDir());
+xf('fmnewtxt','新建文本文件','📄','文件管理',()=>FM_API.newTxt());
+xf('fmdel','删除一个文件','×','文件管理',()=>FM_API.del());
+xf('fmrestore','还原最近删除','↩','文件管理',()=>FM_API.restore());
+xf('fmempty','清空回收站','🧹','文件管理',()=>FM_API.emptyTrash());
+['name','size','at','type'].forEach((k,i)=>xf('fmsort'+i,'按'+['名称','大小','时间','类型'][i]+'排序','⇅','文件管理',()=>FM_API.sort(k)));
+xf('fmview','切换列表 / 网格视图','▦','文件管理',()=>FM_API.view());
+xf('fmhidden','隐藏 / 显示隐藏文件','◉','文件管理',()=>FM_API.hidden());
+xf('fmstats','文件存储统计','📊','文件管理',()=>FM_API.stats());
+xf('fmtrash','打开回收站','🗑','文件管理',()=>FM_API.trash());
+xf('fmstar','打开收藏夹','★','文件管理',()=>FM_API.star());
+xf('fmrecent','打开最近文件','◷','文件管理',()=>FM_API.recent());
+xf('fmroot','回到此电脑','🖥','文件管理',()=>FM_API.root());
+xf('fmsearch','搜索文件','🔍','文件管理',()=>FM_API.search());
+xf('fmexport','导出文件清单','⬇','文件管理',()=>FM_API.export());
+xf('fmpack','导出文件包','🗜','文件管理',()=>FM_API.pack());
+xf('fmcopy','复制首个文件','⧉','文件管理',()=>FM_API.copyFirst());
+xf('fmpaste','粘贴到当前目录','📋','文件管理',()=>FM_API.paste());
+xf('fmmove','移动首个文件到文件夹','⤳','文件管理',()=>FM_API.moveFirst());
+xf('fmrename','重命名首个文件','✎','文件管理',()=>FM_API.renameFirst());
+xf('fmstarfile','星标首个文件','⭐','文件管理',()=>FM_API.starFirst());
+xf('fmprop','查看文件属性','ⓘ','文件管理',()=>FM_API.propFirst());
+xf('fmcount','文件数量速览','🔢','文件管理',()=>FM_API.count());
+/* 设备风格 26 项 */
+GBX_FORMS.forEach(f=>xf('form_'+f.id,'设备形态 · '+f.name,f.icon,'设备风格',()=>gbSetForm(f.id)));
+GBX_STYLES.forEach(s=>xf('style_'+s.id,'视觉风格 · '+s.name,s.icon,'设备风格',()=>gbSetStyle(s.id)));
+GBX_SKINS.forEach(s=>xf('skin_'+s.id,'机型皮肤 · '+s.name,s.icon,'设备风格',()=>gbSetSkin(s.id)));
+xf('devcenter','设备风格中心','🎨','设备风格',openX('devstyle','已打开设备风格中心'));
+xf('devinfo','当前设备形态','ℹ','设备风格',()=>gbDeviceInfo());
+xf('devrand','随机换一套设备风格','🎲','设备风格',()=>{
+  const a=GBX_FORMS[Math.floor(Math.random()*GBX_FORMS.length)],s=GBX_STYLES[Math.floor(Math.random()*GBX_STYLES.length)];
+  return gbSetForm(a.id)+' / '+gbSetStyle(s.id); });
+/* 游戏与娱乐 16 项 */
+xf('rtinstall','⚡ 插入游戏运行时','🎮','游戏与娱乐',()=>gbRuntimeInstall());
+xf('rtremove','⏏ 拔出游戏运行时','⏏','游戏与娱乐',()=>gbRuntimeRemove());
+xf('rtpanel','游戏运行时面板','🛠','游戏与娱乐',openX('gbruntime','已打开游戏运行时'));
+xf('rtstats','运行时与存档统计','📊','游戏与娱乐',()=>gbRuntimeStats());
+xf('rtclear','清空游戏存档','🧹','游戏与娱乐',()=>gbRuntimeClearSaves());
+GB_GAMES.forEach((g,i)=>xf('game'+i,'运行游戏 · '+g.name,g.icon,'游戏与娱乐',openX(g.id,'已启动 '+g.name+'（手机式真实游戏）')));
+xf('gamecenter','游戏中心','🎯','游戏与娱乐',openX('gamecenter','已打开游戏中心'));
+xf('gamerand','随机开一个游戏','🎲','游戏与娱乐',()=>{ const g=GB_GAMES[Math.floor(Math.random()*GB_GAMES.length)]; openWin(g.id); return '已随机启动 '+g.name; });
+xf('gameexport','导出游戏运行时包','⬇','游戏与娱乐',()=>{
+  gbtDownload('GPT-ALL-游戏运行时.json',JSON.stringify({type:'gbpack',games:GB_GAMES},null,2),'application/json;charset=utf-8');
+  return '已导出含 '+GB_GAMES.length+' 个游戏的运行时包'; });
+xf('gamephone','手机形态运行已装应用','📱','游戏与娱乐',()=>{ openWin('gamecenter'); return '在游戏中心里选一个应用即可用手机形态运行'; });
+/* 网络与连接 12 项 */
+xf('neton','连接网络','📶','网络与连接',()=>{ netToggle(true); return '系统网络已连接'; });
+xf('netoff','断开网络','🚫','网络与连接',()=>{ netToggle(false); return '系统网络已断开'; });
+xf('nettest','测速全部接入点','⟳','网络与连接',()=>{ netTestAll(); openWin('network'); return '正在真实测速'; });
+xf('netap','切换接入点','🔀','网络与连接',()=>{ const a=NET_APS.find(x=>x.id!==NET.ap)||NET_APS[0]; netSetAp(a.id); return '已接入 '+a.name; });
+xf('netpanel','网络连接面板','🌐','网络与连接',openX('network','已打开网络连接'));
+xf('btpanel','蓝牙面板','🅱','网络与连接',openX('bluetooth','已打开蓝牙'));
+xf('bton','打开蓝牙','🅱','网络与连接',()=>{ btToggle(true); return '蓝牙已打开'; });
+xf('btoff','关闭蓝牙','ᛒ','网络与连接',()=>{ btToggle(false); return '蓝牙已关闭'; });
+xf('netlog','网络事件日志','📜','网络与连接',()=>{ openWin('eventlog'); return (NET.log||[]).slice(-3).join(' · ')||'已打开事件日志'; });
+xf('netaps','列出接入点','📋','网络与连接',()=>NET_APS.map(a=>a.name+'('+a.latency+'ms)').join(' · '));
+xf('btdev','蓝牙设备数','🔢','网络与连接',()=>BT.devices.length+' 台已配对设备');
+xf('airplane','飞行模式','✈','网络与连接',()=>{ netToggle(false); btToggle(false); return '飞行模式：网络与蓝牙已关闭'; });
+/* 安全与隐私 12 项 */
+xf('lock','立即锁屏','🔒','安全与隐私',()=>{ sysLock(); return '已锁屏'; });
+xf('clipclear','清空剪贴板历史','📋','安全与隐私',()=>{ SYS.clip=[]; return '剪贴板历史已清空'; });
+xf('noteclear','清空通知','🔔','安全与隐私',()=>{ SYS.notes=[]; if(typeof drawNotify==='function')drawNotify(); sysTray(); return '通知已清空'; });
+xf('recclear','清空最近任务','▤','安全与隐私',()=>{ SYS.recent=[]; return '最近任务已清空'; });
+xf('trashclear','清空回收站','🗑','安全与隐私',()=>FM_API.emptyTrash());
+xf('savclear','清空游戏存档','🎮','安全与隐私',()=>gbRuntimeClearSaves());
+xf('backup','导出系统备份','💾','安全与隐私',()=>{ openWin('backup'); return '已打开备份与还原'; });
+xf('privreport','隐私与数据报告','🛡','安全与隐私',()=>{
+  let n=0; try{ for(let i=0;i<localStorage.length;i++) n++; }catch(e){}
+  return '本机存储 '+n+' 项 · 应用 '+GBT.apps.length+' 个 · 文件 '+(GBT.files||[]).length+' 个 · 剪贴板 '+SYS.clip.length+' 条 · 通知 '+SYS.notes.length+' 条'; });
+let GBX_WAKE=null;
+xf('wake','屏幕常亮开关','☀','安全与隐私',()=>{
+  if(GBX_WAKE){ GBX_WAKE.release&&GBX_WAKE.release(); GBX_WAKE=null; return '屏幕常亮已关闭'; }
+  if(navigator.wakeLock) return navigator.wakeLock.request('screen').then(w=>{ GBX_WAKE=w; return '✓ 屏幕常亮已开启'; });
+  return '当前浏览器不支持屏幕常亮'; });
+xf('closedclear','清空已关闭窗口记录','×','安全与隐私',()=>{ SYS.closed=[]; return '已清空窗口关闭记录'; });
+xf('clipnum','剪贴板条数','📋','安全与隐私',()=>SYS.clip.length+' 条剪贴板历史');
+xf('notesnum','通知条数','🔔','安全与隐私',()=>SYS.notes.length+' 条通知');
+/* 多媒体 10 项 */
+xf('screenshot','截取真实浏览器画面','📷','多媒体',()=>{
+  edgeApi('frame',{}).then(j=>{ if(j.jpeg){ const a=document.createElement('a');
+    a.href='data:image/jpeg;base64,'+j.jpeg; a.download='GPT-ALL-截图.jpg'; a.click(); toast('✓ 已保存真实 Chromium 截图'); } })
+    .catch(e=>toast('截图失败：'+e.message)); return '正在向真实 Chromium 请求截图…'; });
+let GBX_SOUND=true;
+function gbBeep(f){ if(!GBX_SOUND) return; try{ const A=window.AudioContext||window.webkitAudioContext,ac=new A(),
+  o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=f||660; o.connect(g); g.connect(ac.destination);
+  g.gain.setValueAtTime(.08,ac.currentTime); g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.18);
+  o.start(); o.stop(ac.currentTime+.18); }catch(e){} }
+xf('beep','播放提示音','🔔','多媒体',()=>{ gbBeep(880); return '已播放系统提示音'; });
+xf('sound','开关系统音效','🔉','多媒体',()=>{ GBX_SOUND=!GBX_SOUND; gbBeep(520); return '系统音效已'+(GBX_SOUND?'开启':'关闭'); });
+xf('wallrand','随机换壁纸','🖼','多媒体',()=>{ const ks=Object.keys(GBT_PRESETS); return gbtCmd('ui wallpaper '+ks[Math.floor(Math.random()*ks.length)]); });
+xf('bright','切换屏幕亮度','☀','多媒体',()=>{ const d=$('desk'); if(!d) return '桌面未打开';
+  const on=d.dataset.dim==='1'; d.dataset.dim=on?'0':'1'; return '屏幕亮度已'+(on?'恢复':'调暗'); });
+xf('invert','颜色反转','◐','多媒体',()=>{ const d=$('desk'); if(!d) return '桌面未打开';
+  const on=d.dataset.invert==='1'; d.dataset.invert=on?'0':'1'; return '颜色反转已'+(on?'关闭':'开启'); });
+xf('anim','开关窗口动画','✨','多媒体',()=>{ const d=$('desk'); if(!d) return '桌面未打开';
+  const on=d.dataset.noanim==='1'; d.dataset.noanim=on?'0':'1'; return '窗口动画已'+(on?'开启':'关闭'); });
+xf('clockstyle','切换时钟格式','🕒','多媒体',()=>{ GBT.cfg.clock24=!GBT.cfg.clock24; gbtSaveCfg();
+  if(typeof sysTray==='function')sysTray(); return '时钟已切换为 '+(GBT.cfg.clock24?'24 小时制':'12 小时制'); });
+xf('volume','系统音量测试','🎚','多媒体',()=>{ [440,554,659].forEach((f,i)=>setTimeout(()=>gbBeep(f),i*160)); return '已播放三音阶音量测试'; });
+xf('effects','通知 + 音效演示','🎬','多媒体',()=>{ gbBeep(740); sysNotify('系统音效','这是一条带声音的真实通知'); return '已发送通知并播放音效'; });
+/* 开发者 14 项 */
+xf('term','打开指令终端','›_','开发者',openX('term','已打开指令终端'));
+xf('termhelp','终端 · 查看指令表','❓','开发者',()=>{ openWin('term'); return gbtCmd('help').split('\n')[0]+' …（共 '+gbtCmd('help').split('\n').length+' 行）'; });
+xf('termver','终端 · 系统版本','ⓘ','开发者',()=>gbtCmd('ver'));
+xf('termapps','终端 · 应用列表','📦','开发者',()=>{ const s=gbtCmd('apps'); openWin('term'); return s.split('\n').length+' 个应用'; });
+xf('expsys','导出系统状态 JSON','⬇','开发者',()=>{
+  gbtDownload('GPT-ALL-系统状态.json',JSON.stringify({at:Date.now(),cfg:GBT.cfg,rom:GBT.rom,apps:GBT.apps,
+    wins:DESK.wins,folders:FM.folders,files:(GBT.files||[]).map(f=>({name:f.name,size:f.size,folder:f.folder})),
+    device:gbDevice(),feats:FEATS.length},null,2),'application/json;charset=utf-8'); return '✓ 已导出系统状态'; });
+xf('expfeats','导出功能清单','📜','开发者',()=>{
+  gbtDownload('GPT-ALL-功能清单.txt',FEATS.map((f,i)=>(i+1)+'. ['+f.cat+'] '+f.name).join('\n'),'text/plain;charset=utf-8');
+  return '✓ 已导出 '+FEATS.length+' 项功能清单'; });
+xf('expapps','导出应用清单','📦','开发者',()=>{
+  gbtDownload('GPT-ALL-应用清单.txt',gbtAllApps().map(a=>a.icon+' '+a.name+'  '+a.id+(a.sys?' [系统]':' [安装包]')).join('\n'),'text/plain;charset=utf-8');
+  return '✓ 已导出 '+gbtAllApps().length+' 个应用'; });
+xf('console','控制台自检','🧪','开发者',()=>{ const x={node:typeof node,FM:!!window.GBTFS,FEATS:FEATS.length,
+  GAMES:GB_GAMES.length,RUNTIME:GBX_RUNTIME.on}; console.log('[GPT ALL OS 自检]',x); return '自检结果已写入控制台：'+JSON.stringify(x); });
+xf('perf','性能监视器','📈','开发者',openX('perf','已打开性能监视器'));
+xf('eventlog','事件日志','📜','开发者',openX('eventlog','已打开事件日志'));
+xf('devices','设备管理器','🖥','开发者',openX('devices','已打开设备管理器'));
+xf('services','系统服务','🛠','开发者',openX('services','已打开系统服务'));
+xf('backupdev','备份与还原','💾','开发者',openX('backup','已打开备份与还原'));
+xf('expreport','导出 HTML 系统报告','📄','开发者',()=>{
+  const h='<!doctype html><meta charset="utf-8"><title>GPT ALL OS 系统报告</title><h1>GPT ALL OS 系统报告</h1>'+
+    '<p>生成时间 '+new Date().toLocaleString('zh-CN')+'</p><ul><li>功能 '+FEATS.length+' 项</li><li>应用 '+gbtAllApps().length+' 个</li>'+
+    '<li>游戏 '+GB_GAMES.length+' 个</li><li>文件 '+(GBT.files||[]).length+' 个</li><li>文件夹 '+fmDirs().length+' 个</li>'+
+    '<li>设备 '+gbDeviceInfo()+'</li></ul>';
+  gbtDownload('GPT-ALL-系统报告.html',h,'text/html;charset=utf-8'); return '✓ 已导出 HTML 报告'; });
+/* 系统增强 20 项 */
+xf('tile','窗口层叠','▤','系统增强',()=>{ let i=0; document.querySelectorAll('.dwin').forEach(w=>{ w.classList.remove('max','snap-left','snap-right');
+  w.style.left=(40+i*26)+'px'; w.style.top=(28+i*24)+'px'; i++; sysFocus(w); }); return '已层叠 '+i+' 个窗口'; });
+xf('side','左右并排','◫','系统增强',()=>{ const ws=[...document.querySelectorAll('.dwin')]; ws.forEach((w,i)=>sysSnap(w,w.dataset.app,i%2?'right':'left')); return '已并排 '+ws.length+' 个窗口'; });
+xf('minall','最小化全部','—','系统增强',()=>{ Object.keys(DESK.wins||{}).forEach(id=>{ const w=$('dw_'+id); if(w)sysMin(w,id); }); return '已最小化全部'; });
+xf('showdesk','显示桌面','🖥','系统增强',()=>{ document.querySelectorAll('.dwin').forEach(w=>w.classList.add('min')); return '已显示桌面'; });
+xf('restoreall','还原全部窗口','⤢','系统增强',()=>{ Object.keys(DESK.wins||{}).forEach(id=>sysRestore(id)); return '已还原全部窗口'; });
+xf('closeall','关闭全部窗口','×','系统增强',()=>{ Object.keys(DESK.wins||{}).forEach(id=>{ const w=$('dw_'+id); if(w)sysCloseWin(w,id); }); return '已关闭全部窗口'; });
+xf('arrange','自动排列图标','⊞','系统增强',()=>{ SYS.iconPos={}; sysIconSave(); renderDeskIcons(); return '图标已自动排列'; });
+xf('grid','切换网格吸附','#','系统增强',()=>{ GBT.cfg.iconGrid=GBT.cfg.iconGrid===false; gbtSaveCfg(); return '网格吸附已切换'; });
+['bottom','top','left','right'].forEach((p,i)=>xf('bar'+i,'任务栏置'+['底','顶','左','右'][i],['⬇','⬆','⬅','➡'][i],'系统增强',()=>gbtCmd('ui bar '+p)));
+xf('iconbig','放大图标','🔍','系统增强',()=>gbtCmd('ui icon '+Math.min(90,+(GBT.cfg.icon||52)+8)));
+xf('iconsmall','缩小图标','🔎','系统增强',()=>gbtCmd('ui icon '+Math.max(24,+(GBT.cfg.icon||52)-8)));
+xf('fontbig','放大字体','🅰','系统增强',()=>gbtCmd('ui font '+Math.min(24,+(GBT.cfg.fontSize||12)+1)));
+xf('fontsmall','缩小字体','🔤','系统增强',()=>gbtCmd('ui font '+Math.max(10,+(GBT.cfg.fontSize||12)-1)));
+xf('radius','切换窗口圆角','◯','系统增强',()=>{ GBT.cfg.radius=+(GBT.cfg.radius||12)>8?4:18; gbtSaveCfg(); gbtApplyUI(); return '圆角已切换'; });
+xf('alpha','切换毛玻璃透明','🌫','系统增强',()=>{ GBT.cfg.transparency=+(GBT.cfg.transparency||0)>0?0:.5; gbtSaveCfg(); gbtApplyUI(); return '透明度已切换'; });
+xf('dark','深色 / 浅色窗口','🌙','系统增强',()=>{ GBT.cfg.dark=!GBT.cfg.dark; gbtSaveCfg(); gbtApplyUI(); return '深色窗口已切换'; });
+xf('statustog','显示 / 隐藏状态栏','📶','系统增强',()=>{ GBT.cfg.status=!GBT.cfg.status; gbtSaveCfg(); gbtApplyUI(); return '状态栏已切换'; });
+xf('dockcap','任务栏扩容','➕','系统增强',()=>{ GBT.cfg.dockCap=Math.min(40,+(GBT.cfg.dockCap||16)+4); gbtSaveCfg(); renderTaskbar(); return '任务栏容量 '+GBT.cfg.dockCap; });
+xf('fullscreen','全屏桌面','⛶','系统增强',()=>{ const d=$('desk'); if(!document.fullscreenElement)d.requestFullscreen&&d.requestFullscreen(); else document.exitFullscreen(); return '已切换全屏'; });
+/* 效率工具 12 项 */
+xf('searchall','全局搜索','🔎','效率工具',openX('search','已打开全局搜索'));
+xf('quick','快捷操作中心','⚡','效率工具',()=>{ sysNotifyCenter(); return '已打开快捷操作'; });
+xf('taskview','任务视图','▦','效率工具',openX('taskmgr','已打开任务视图'));
+xf('clipboard','剪贴板历史','📋','效率工具',openX('clip','已打开剪贴板'));
+xf('notify','通知中心','🔔','效率工具',()=>{ sysNotifyCenter(); return '已打开通知中心'; });
+xf('control','控制面板','⚙','效率工具',openX('control','已打开控制面板'));
+xf('featcenter','功能中心','✨','效率工具',openX('features','已打开功能中心（'+FEATS.length+' 项）'));
+xf('appmgr','应用管理','📦','效率工具',openX('appmgr','已打开应用管理'));
+xf('vmtools','虚拟机工具箱','🧰','效率工具',openX('vmtools','已打开虚拟机工具箱'));
+xf('shortcuts','快捷键说明','⌨','效率工具',openX('shortcuts','已打开快捷键'));
+xf('region','区域与语言','🌏','效率工具',openX('region','已打开区域与语言'));
+xf('power','电源与电池','🔋','效率工具',openX('power','已打开电源与电池'));
+GBX_ACTS.forEach(a=>feat(a[0],a[1],a[2],a[3],function(){
+  const r=a[4]();
+  if(r&&typeof r.then==='function'){ r.then(t=>{ try{ sysNotify(a[1],String(t)); }catch(_){} }); return '操作已真实执行，结果已发到通知中心'; }
+  return r;
+}));
+/* 功能中心标题显示总数；运行时新增窗口渲染拦截 */
+const _gbxPrevWinBody=renderWinBody;
+renderWinBody=function(el,id){
+  const b=el.querySelector('.dw-body');
+  if(id==='gbruntime'){ b.style.padding=''; return SYS_WIN.gbruntime(b); }
+  return _gbxPrevWinBody(el,id);
+};
+if(typeof renderTaskbar==='function'&&$('deskTbItems')) renderTaskbar();
 if(typeof gbtApplyUI==='function'&&$('desk')) gbtApplyUI();
