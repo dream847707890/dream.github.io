@@ -1618,3 +1618,75 @@ body.no-model-tag .msg-model,body.no-model-tag .chan-label,body.no-model-tag .re
 .vmr-file button{border:none;color:var(--accent);font-size:11px}
 @media(max-width:1100px){.vmr-body{grid-template-columns:190px minmax(0,1fr)}.vmr-right{display:none}}
 @media(max-width:760px){.vmr-overlay{padding:0}.vmr-shell{width:100vw;height:100dvh;border-radius:0}.vmr-body{grid-template-columns:1fr}.vmr-left,.vmr-right{display:none}.vmr-top-m{display:none}}
+
+/* ===== 真全屏 + 自适应缩放 + 触屏模式 ===== */
+.vmr-screenwrap:fullscreen{width:100vw;height:100vh;height:100dvh;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;background:#000;border-radius:0;padding:0}
+.vmr-screenwrap:fullscreen #vmrScreen{margin:0}
+.vmr-screenwrap:fullscreen .vmr-boot{border-radius:0}
+.vmr-screenwrap.vmr-fs{align-items:center;justify-content:center;overflow:hidden}
+.vmr-screenwrap.vmr-touch,#vmrScreen{touch-action:none}
+.vmr-toolbar button[data-va="touch"].on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.vmr-touchbar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:20;max-width:98%;
+  background:rgba(15,23,42,.94);border:1px solid rgba(148,163,184,.35);border-radius:14px;padding:8px 10px;
+  box-shadow:0 10px 34px rgba(0,0,0,.5);color:#e2e8f0;backdrop-filter:blur(10px)}
+.vmr-touchbar.hide{display:none}
+.vmr-touchbar .tb-grip{display:flex;align-items:center;gap:10px;font-size:11px;margin-bottom:7px;color:#cbd5e1}
+.vmr-touchbar .tb-grip b{color:#7dd3fc;font-size:12px}
+.vmr-touchbar .tb-grip span{flex:1;color:#94a3b8}
+.vmr-touchbar .tb-grip button{background:transparent;border:none;color:#e2e8f0;font-size:14px;cursor:pointer}
+.vmr-touchbar .tb-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.vmr-touchbar .tb-row button,.vmr-touchbar .tb-soft button{padding:5px 8px;font-size:11px;border:1px solid rgba(148,163,184,.35);
+  border-radius:7px;background:rgba(30,41,59,.9);color:#e2e8f0;white-space:nowrap;cursor:pointer}
+.vmr-touchbar .tb-row button:hover,.vmr-touchbar .tb-soft button:hover{border-color:#38bdf8;color:#7dd3fc}
+.vmr-touchbar input{flex:1;min-width:110px;max-width:220px;padding:5px 8px;font-size:11px;border:1px solid rgba(148,163,184,.35);
+  border-radius:7px;background:rgba(30,41,59,.9);color:#e2e8f0;outline:none}
+.vmr-touchbar .tb-soft{margin-top:8px;border-top:1px solid rgba(148,163,184,.25);padding-top:8px}
+.vmr-touchbar .tb-soft.hide{display:none}
+.vmr-touchbar .tb-krow{display:flex;justify-content:center;gap:4px;margin-bottom:4px;flex-wrap:wrap}
+.vmr-touchbar .tb-krow button{min-width:26px;text-align:center}
+
+/* ===== 系统展厅 ===== */
+.vmr-looks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0}
+.vmr-looks button{display:flex;align-items:center;gap:7px;padding:7px 8px;border:1px solid var(--border);border-radius:9px;
+  background:var(--panel);text-align:left;cursor:pointer;min-width:0}
+.vmr-looks button:hover{border-color:var(--accent)}
+.vmr-looks button.on{border-color:var(--accent);background:var(--accent-soft)}
+.vmr-looks button>span{font-size:17px;flex:none}
+.vmr-looks b{display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vmr-looks small{display:block;font-size:10px;color:var(--fg3);line-height:1.35;white-space:normal}
+.vmr-matrix{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.vmr-mrow{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:7px 8px;border:1px solid var(--border);
+  border-radius:8px;background:var(--panel);font-size:11px}
+.vmr-mrow b{font-size:11.5px}
+.vmr-mrow span{font-size:10.5px;color:var(--accent);white-space:nowrap}
+.vmr-mrow small{grid-column:1/-1;color:var(--fg3);font-size:10.5px;line-height:1.5}
+/* 仿真桌面预览 */
+.dp-wrap{position:relative;height:224px;margin-top:10px;border-radius:12px;overflow:hidden;border:1px solid var(--border);
+  background:var(--dpBg);color:#fff;box-shadow:inset 0 0 60px rgba(0,0,0,.25)}
+.dp-top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:8px;align-items:center;
+  padding:5px 9px;background:rgba(0,0,0,.28);font-size:10.5px;backdrop-filter:blur(6px);z-index:2}
+.dp-top span{opacity:.8}
+.dp-icons{position:absolute;top:32px;left:8px;display:flex;flex-direction:column;gap:7px;z-index:2}
+.dp-icons button{width:62px;background:transparent;border:none;color:#fff;cursor:pointer;text-align:center;padding:2px}
+.dp-icons button span{display:block;font-size:19px;line-height:1.1;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.dp-icons button small{display:block;font-size:9.5px;text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;overflow:hidden}
+.dp-win{position:absolute;left:88px;top:52px;width:min(240px,60%);background:rgba(255,255,255,.94);color:#0f172a;
+  border-radius:9px;box-shadow:0 12px 32px rgba(0,0,0,.35);z-index:3;overflow:hidden;font-size:10.5px}
+.dp-win.hide{display:none}
+.dp-winbar{display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:var(--dpAccent);color:#fff;font-size:10.5px}
+.dp-winbar button{background:transparent;border:none;color:#fff;cursor:pointer;font-size:13px}
+.dp-winbody{padding:10px;line-height:1.6}
+.dp-task{position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;gap:7px;padding:5px 10px;
+  background:rgba(15,23,42,.72);backdrop-filter:blur(8px);z-index:2;font-size:13px}
+.dp-task.center{justify-content:center}
+.dp-task button{background:var(--dpAccent);border:none;color:#fff;border-radius:6px;padding:3px 8px;cursor:pointer}
+.dp-task span{cursor:pointer}
+.dp-task small{margin-left:auto;font-size:9.5px;opacity:.85}
+.dp-task.center small{position:absolute;right:10px}
+.dp-dock{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);display:flex;gap:8px;padding:6px 12px;
+  background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.35);border-radius:14px;backdrop-filter:blur(10px);z-index:2}
+.dp-dock span{font-size:18px;cursor:pointer}
+.dp-gesture{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);z-index:2}
+.dp-gesture i{display:block;width:86px;height:4px;border-radius:4px;background:rgba(255,255,255,.85)}
+@media(max-width:1100px){.vmr-looks{grid-template-columns:1fr}}

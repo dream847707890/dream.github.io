@@ -1378,12 +1378,36 @@ async function gbtFetch(res,b){
   }catch(e){ fail(res,new Error('下载失败：'+errMsg(e))); }
 }
 /* ---------- 路由 ---------- */
+/* v86 官方演示镜像 CDN 的同源代理。
+   官方 i.copy.sh 只对 Origin: https://copy.sh 放行 CORS，本站域名直连分块会被浏览器拦住；
+   这里由服务端转发 Range 请求，浏览器只连本站，镜像分块仍按需拉取（不整盘下载）。 */
+async function vmCdnProxy(req, res, rel) {
+  if (!/^[A-Za-z0-9._\/-]+$/.test(rel) || rel.indexOf('..') >= 0)
+    return send(res, 400, 'bad path', 'text/plain; charset=utf-8');
+  const headers = {};
+  if (req.headers.range) headers.Range = req.headers.range;
+  try {
+    const r = await fetch('https://i.copy.sh/' + rel, { headers });
+    const h = { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream',
+      'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' };
+    const cl = r.headers.get('content-length'); if (cl) h['Content-Length'] = cl;
+    const cr = r.headers.get('content-range'); if (cr) h['Content-Range'] = cr;
+    res.writeHead(r.status, h);
+    if (r.body) require('stream').Readable.fromWeb(r.body).pipe(res);
+    else res.end();
+  } catch (e) {
+    if (!res.headersSent) res.writeHead(502);
+    try { res.end('vm cdn proxy: ' + e.message); } catch (_) {}
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') return send(res, 204, '');
   const u = new URL(req.url, 'http://localhost');
   const p = u.pathname;
   if (p.startsWith('/novnc/') || p === '/novnc') return EDGE.noVncHttp(req, res, p);
+  if (p.startsWith('/api/vmc/')) return vmCdnProxy(req, res, p.slice('/api/vmc/'.length));
   if (p.startsWith('/api/edge/')) {
     if (req.method !== 'POST') return fail(res, new Error('请用 POST'), 405);
     let eb; try { eb = await readJson(req, 2 * 1024 * 1024); } catch (e) { return fail(res, e); }
