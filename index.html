@@ -3,9 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<title>GPT All · 全版本免费工作台</title>
+<title>GPT All 官网 - 全版本免费 AI 工作台</title>
+<meta name="description" content="GPT All 是完全免费的 AI 工作台：189 个模型、ChatGPT 网页版同款界面、站内邮箱、GPT ALL OS 虚拟机、真实 x86 虚拟机、Android 17 网页真机、Edge 真实浏览器，打开网址就能用，无需登录、无需付费。">
+<meta name="keywords" content="GPT All,GPT All 官网,gpt all 免费,GPT All 网页版,ChatGPT 网页版,免费 AI 工作台,全版本 GPT 模型,GPT ALL OS,GPT All 虚拟机,Android 17 网页版,GPT All 主站,GPT All 下载">
+<meta name="author" content="GPT All">
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+<meta name="application-name" content="GPT All">
+<meta name="theme-color" content="#0f172a">
+<link rel="canonical" href="https://dream847707890.github.io/dream.github.io/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GPT All">
+<meta property="og:title" content="GPT All 官网 - 全版本免费 AI 工作台">
+<meta property="og:description" content="189 个模型、ChatGPT 同款界面、GPT ALL OS、真实 x86 虚拟机与 Android 17 真机，全部免费、打开即用。">
+<meta property="og:url" content="https://dream847707890.github.io/dream.github.io/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="GPT All 官网">
+<meta name="twitter:description" content="免费的全版本 AI 工作台，打开网址直接用。">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GPT All","alternateName":"GPT All 官网","url":"https://dream847707890.github.io/dream.github.io/","applicationCategory":"UtilitiesApplication","operatingSystem":"任意现代浏览器","inLanguage":"zh-CN","description":"完全免费的 AI 工作台，集成 189 个模型、站内邮箱、GPT ALL OS 虚拟机、真实 x86 虚拟机、Android 17 真机与 Edge 真实浏览器。","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"featureList":"189 个模型,ChatGPT 同款界面,AI 邮箱,GPT ALL OS,真实 x86 虚拟机,Android 17,Edge 浏览器,GitHub Pages 同步"}</script>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=20261230h">
+<link rel="stylesheet" href="style.css?v=20270101e">
 </head>
 <body>
 <div class="app">
@@ -25,6 +41,11 @@
       <button id="fastYt" title="YouTube 真实应用">▶<span>YouTube</span></button>
       <button id="fastBili" title="哔哩哔哩真实应用">📺<span>哔哩哔哩</span></button>
       <button id="fastVMReal" title="真实 x86 虚拟机（网页里直接开机）">🖥<span>真虚拟机</span></button>
+      <button id="fastAnd17" title="Android 17 真机（LineageOS 24，网页里直接运行）">🤖<span>安卓 17</span></button>
+    </div>
+    <div class="vm-enter-row">
+      <button class="vm-enter-big" id="vmEnterBig" title="直接打开并进入 GPT ALL OS 虚拟机桌面">▶ 打开虚拟机 <small>直接进入</small></button>
+      <button class="vm-enter-big alt" id="vmEnterRealBig" title="打开真实 x86 虚拟机并自动开机">⏻ 真虚拟机开机</button>
     </div>
     <button class="new-chat" id="newChatBtn"><span>＋</span> 新建对话</button>
     <div class="search-wrap"><input id="searchInput" placeholder="搜索所有对话…" autocomplete="off"><kbd>⌘K</kbd></div>
@@ -38,11 +59,17 @@
       <button class="side-link" id="openMailBtn"><span>✉</span> AI 邮箱</button>
       <button class="side-link" id="openVM"><span>▣</span> GPT ALL OS <small>1 台</small></button>
       <button class="side-link" id="openVMReal"><span>🖥</span> 真实 x86 虚拟机 <small>可直接开机</small></button>
+      <button class="side-link" id="openAnd17"><span>🤖</span> Android 17 真机 <small>LineageOS 24</small></button>
       <button class="side-link" id="openDownload"><span>⇩</span> 网页版 / 桌面版下载 <small>打包签名</small></button>
       <button class="side-link" id="openMore"><span>⊞</span> 更多 <small id="moreCount"></small></button>
       <button class="side-link" id="openExt"><span>⌁</span> 扩展</button>
       <button class="side-link" id="openSettings"><span>⚙</span> 接入设置</button>
       <div class="free-badge">● 本站完全免费 · 数据仅存本机</div>
+      <div class="main-site-card" id="mainSiteCard">
+        <b>🌐 GPT All 主站网址</b>
+        <code id="mainSiteUrl">dream847707890.github.io/dream.github.io/</code>
+        <div><button id="mainSiteOpen">打开主站 ↗</button><button id="mainSiteCopy">复制</button><button id="seoOpenBtn">收录加速</button></div>
+      </div>
     </div>
   </aside>
   <div class="side-resizer" id="sideResizer" title="拖动调整侧栏宽度"></div>
@@ -544,19 +571,66 @@
   </div>
 </div>
 
+<!-- Android 17 真机：wasmdroid（LineageOS 24）经本站服务端同源接入 -->
+<div class="overlay and17-overlay" id="and17Overlay">
+  <div class="and17-shell">
+    <div class="and17-top">
+      <div class="and17-top-l"><b>🤖 Android 17 · LineageOS 24 真机</b><span class="and17-chip" id="and17Chip">○ 未启动</span></div>
+      <div class="and17-tools">
+        <button id="and17Start" class="primary">⏻ 启动 Android 17</button>
+        <button id="and17Reload">⟳ 重载</button>
+        <button id="and17Full">⛶ 全屏</button>
+        <button id="and17New">↗ 独立窗口</button>
+        <button id="and17Close" title="关闭面板">×</button>
+      </div>
+    </div>
+    <div class="and17-body" id="and17Body">
+      <iframe id="and17Frame" title="Android 17 真机" allow="cross-origin-isolated; fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
+      <div class="and17-welcome" id="and17Welcome">
+        <div class="and17-wi">🤖</div>
+        <h2>真的 Android 17，就在网页里</h2>
+        <p>由开源项目 <b>wasmdroid</b> 把 Linux 内核编译成 WebAssembly，再运行 LineageOS 24（Android 17）的 arm64 系统。引擎、内核、983 MB 系统镜像与 289 MB 开机快照都由<b>本站服务端</b>提供，不是跳转第三方网站。</p>
+        <p class="and17-warn">点「启动」会同时打开一个完整运行窗口（浏览器要求顶层页面跨域隔离才能给 Android 内核用 SharedArrayBuffer），站内面板同步显示预览。首次启动需下载约 400–620 MB（第二次不再下载），标签页约需 2.8 GB 内存，需 Chrome / Edge 且开启硬件加速（JSPI + WebGL2）。手机与 iPhone 暂不支持。</p>
+        <div class="and17-caps" id="and17Caps"></div>
+        <button id="and17StartBig" class="primary">⏻ 启动 Android 17 真机</button>
+      </div>
+    </div>
+    <div class="and17-foot" id="and17Foot">引擎：本站 /and17/ · wasmdroid v0.0.1 · Android 17 (LineageOS 24) · 未启动</div>
+  </div>
+</div>
+
+<!-- 关于 GPT All / 主站网址 / 搜索引擎收录：可被爬虫直接读取的静态内容 -->
+<div class="overlay" id="seoOverlay">
+  <div class="modal wide more-modal">
+    <div class="modal-head"><h2>🌐 GPT All 主站与搜索收录</h2><button class="icon-btn" id="seoClose">×</button></div>
+    <div class="modal-body seo-body">
+      <h1>GPT All 官网</h1>
+      <p><b>GPT All</b> 是一个完全免费的 AI 工作台，打开网址就能直接使用，无需登录、无需付费、无需配置 API Key。主站网址是 <a href="https://dream847707890.github.io/dream.github.io/" id="seoMainLink">https://dream847707890.github.io/dream.github.io/</a>，由 GitHub Pages 托管，与 WorkBuddy 的分享域名无关。</p>
+      <h2>主要功能</h2>
+      <p>189 个 GPT / 国产开源模型与免费通道、ChatGPT 网页版同款聊天界面、站内 AI 邮箱、GPT ALL OS 可交互虚拟机系统、真实 x86 虚拟机（v86 WebAssembly 引擎，含 Windows 98 / 2000 等 32 个系统镜像）、Android 17 真机（wasmdroid / LineageOS 24）、Edge 真实浏览器、YouTube 与哔哩哔哩真实应用、桌面版与手机形态、GitHub Pages 自动同步。</p>
+      <h2>让百度 / Google / Bing 搜到 GPT All</h2>
+      <p>页面已写好标题、关键词、描述、canonical、结构化数据、robots.txt 与 sitemap.xml，并把 GitHub Pages 网址设为唯一主站。搜索引擎收录仍需<b>站点验证 + 主动提交</b>，通常几天到几周生效；"GPT All" 属于泛词，无法保证排名第一，但网址可被直接检索与访问。</p>
+      <div id="seoSubmit"></div>
+      <h2>常见问题</h2>
+      <p>点「▶ 打开虚拟机」可直接进入 GPT ALL OS 桌面；点「⏻ 真虚拟机开机」会打开真实 x86 虚拟机并自动开机；点「🤖 Android 17 真机」可启动 LineageOS 24。三者都是真实运行的系统，不是静态截图或演示模板。</p>
+      <noscript><p>GPT All 需要 JavaScript 才能运行聊天与虚拟机；本站主站网址为 https://dream847707890.github.io/dream.github.io/ 。</p></noscript>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="devToast"></div>
 
 <script defer src="vendor/ocr/tesseract.min.js"></script>
-<script defer src="app.js?v=20261230h"></script>
-<script defer src="device.js?v=20261230h"></script>
-<script defer src="browser.js?v=20261230h"></script>
-<script defer src="mail.js?v=20261230h"></script>
-<script defer src="mine.js?v=20261230h"></script>
-<script defer src="attach.js?v=20261230h"></script>
-<script defer src="modes.js?v=20261230h"></script>
-<script defer src="video2.js?v=20261230h"></script>
-<script defer src="extcenter.js?v=20261230h"></script>
-<script defer src="sync.js?v=20261230h"></script>
-<script defer src="vmreal.js?v=20261230h"></script>
+<script defer src="app.js?v=20270101e"></script>
+<script defer src="device.js?v=20270101e"></script>
+<script defer src="browser.js?v=20270101e"></script>
+<script defer src="mail.js?v=20270101e"></script>
+<script defer src="mine.js?v=20270101e"></script>
+<script defer src="attach.js?v=20270101e"></script>
+<script defer src="modes.js?v=20270101e"></script>
+<script defer src="video2.js?v=20270101e"></script>
+<script defer src="extcenter.js?v=20270101e"></script>
+<script defer src="sync.js?v=20270101e"></script>
+<script defer src="vmreal.js?v=20270101e"></script>
 </body>
 </html>

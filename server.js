@@ -7,6 +7,7 @@
 */
 'use strict';
 const http = require('http');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const EDGE = require('./edgeos');
@@ -1401,11 +1402,88 @@ async function vmCdnProxy(req, res, rel) {
   }
 }
 
+
+/* ---------- Android 17 真机：wasmdroid 本地引擎同源代理 ----------
+   本地 node local/run.mjs 在 127.0.0.1:8497 提供 LineageOS 24 (Android 17) 页面、
+   983 MB 系统镜像、289 MB 开机快照；浏览器只连本站，由服务端透传 Range / 206 与
+   COOP / COEP / CORP 隔离头，保证 JSPI + WebGL2 + OPFS 可用。 */
+const AND17_PORT = 8497, AND17_HOST = '127.0.0.1';
+const AND17_ROOTS = ['/assets/','/_android/','/files/','/lineage/','/session','/wisp/',
+  '/share/','/link/','/__log','/__share','/relay.sh','/relay.ps1','/relay/',
+  '/android.html','/ai.html','/ai'];
+function and17Rel(p){
+  if(p === '/and17' || p === '/and17/') return '/';
+  if(p.startsWith('/and17/')) return p.slice('/and17'.length);
+  return p;
+}
+function and17Match(p){
+  return p === '/and17' || p.startsWith('/and17/') ||
+    AND17_ROOTS.some(x => p === x || p.startsWith(x));
+}
+function and17Proxy(req, res, p){
+  const u = new URL(req.url, 'http://localhost');
+  const rel = and17Rel(p) + u.search;
+  const headers = Object.assign({}, req.headers, { host: AND17_HOST + ':' + AND17_PORT });
+  const rr = http.request({ host: AND17_HOST, port: AND17_PORT, path: rel,
+    method: req.method, headers }, upstream => {
+    res.writeHead(upstream.statusCode, upstream.headers);
+    upstream.pipe(res);
+  });
+  rr.on('error', e => { if(!res.headersSent) res.writeHead(502);
+    try{ res.end('android17 proxy: ' + e.message); }catch(_){} });
+  if(req.method === 'POST' || req.method === 'PUT') req.pipe(rr); else rr.end();
+}
+function and17Upgrade(req, socket, head){
+  const raw = req.url || '/';
+  const q = raw.indexOf('?');
+  const path = and17Rel(q < 0 ? raw : raw.slice(0, q)) + (q < 0 ? '' : raw.slice(q));
+  const up = net.connect(AND17_PORT, AND17_HOST, () => {
+    const keep = ['upgrade','connection','sec-websocket-key','sec-websocket-version',
+      'sec-websocket-extensions','sec-websocket-protocol'];
+    const lines = [req.method + ' ' + path + ' HTTP/1.1', 'Host: ' + AND17_HOST + ':' + AND17_PORT];
+    for(const [k, v] of Object.entries(req.headers)){
+      if(k === 'host' || keep.indexOf(k) >= 0) continue;
+      if(Array.isArray(v)) v.forEach(x => lines.push(k + ': ' + x));
+      else lines.push(k + ': ' + v);
+    }
+    keep.forEach(k => { if(req.headers[k]) lines.push(k + ': ' + req.headers[k]); });
+    lines.push('', '');
+    up.write(lines.join('\r\n'));
+    if(head && head.length) up.write(head);
+    socket.pipe(up); up.pipe(socket);
+  });
+  up.on('error', () => { try{ socket.destroy(); }catch(_){} });
+  socket.on('error', () => { try{ up.destroy(); }catch(_){} });
+}
+/* ---------- 搜索引擎收录：主网址固定为 GitHub Pages ---------- */
+const MAIN_SITE = 'https://dream847707890.github.io/dream.github.io/';
+function seoFiles(res, p){
+  if(p === '/robots.txt') return send(res, 200,
+    'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /novnc/\nSitemap: ' + MAIN_SITE + 'sitemap.xml\n',
+    'text/plain; charset=utf-8');
+  if(p === '/sitemap.xml'){
+    const now = new Date().toISOString().slice(0,10);
+    const urls = ['', '?from=seo', '#vm', '#vmreal', '#and17'];
+    return send(res, 200,
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+      urls.map(u => '<url><loc>' + MAIN_SITE + u + '</loc><lastmod>' + now + '</lastmod><changefreq>daily</changefreq><priority>' +
+        (u === '' ? '1.0' : '0.8') + '</priority></url>').join('\n') + '\n</urlset>',
+      'application/xml; charset=utf-8');
+  }
+  return false;
+}
+
 const server = http.createServer(async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') return send(res, 204, '');
   const u = new URL(req.url, 'http://localhost');
   const p = u.pathname;
+  if (p === '/api/and17/state') {
+    return send(res, 200, JSON.stringify({ ok: true, engine: 'wasmdroid', android: 17,
+      lineageos: '24', port: AND17_PORT, site: MAIN_SITE }));
+  }
+  if (p === '/robots.txt' || p === '/sitemap.xml') return seoFiles(res, p);
+  if (and17Match(p)) return and17Proxy(req, res, p);
   if (p.startsWith('/novnc/') || p === '/novnc') return EDGE.noVncHttp(req, res, p);
   if (p.startsWith('/api/vmc/')) return vmCdnProxy(req, res, p.slice('/api/vmc/'.length));
   if (p.startsWith('/api/edge/')) {
@@ -1481,6 +1559,9 @@ const server = http.createServer(async (req, res) => {
   return fail(res, new Error('不支持的请求'), 405);
 });
 server.on('upgrade', (req, socket, head) => {
+  const _ap = (req.url || '/').split('?')[0];
+  if (_ap === '/wisp/' || _ap.startsWith('/and17/wisp/') || _ap.startsWith('/share/') || _ap.startsWith('/link/'))
+    return and17Upgrade(req, socket, head);
   if ((req.url || '').startsWith('/novnc/')) return EDGE.noVncUpgrade(req, socket, head);
   socket.destroy();
 });
